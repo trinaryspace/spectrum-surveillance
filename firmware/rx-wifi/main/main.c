@@ -32,6 +32,8 @@ typedef struct {
     int8_t noise;
     uint8_t ch;
     char kind;
+    uint8_t phy;        // bit per PHY_LETTERS entry
+    uint16_t dlen;      // bytes, when this is a data frame carrying payload; else 0
     uint8_t ssid_len;   // 0xff = frame carries no SSID element
     char ssid[32];
 } pkt_t;
@@ -45,7 +47,10 @@ typedef struct {
     int32_t rssi_sum;
     int32_t noise_sum;
     uint16_t n;
+    uint16_t nd;        // data frames carrying payload
+    uint32_t dbytes;    // their lengths, MAC header to FCS
     uint8_t kinds;      // bit per kind letter
+    uint8_t phy;        // bit per PHY format letter
 } agg_t;
 
 typedef struct {
@@ -56,7 +61,7 @@ typedef struct {
 } ssid_t;
 
 static QueueHandle_t s_q;
-static volatile uint32_t s_rx, s_qdrop, s_aggfull;
+static volatile uint32_t s_rx, s_qdrop, s_aggfull, s_badaddr;
 
 static uint8_t s_hop_list[MAX_CHANNELS];
 static volatile int s_hop_n;
@@ -64,6 +69,20 @@ static volatile uint32_t s_dwell_ms = 200;
 static TaskHandle_t s_hop_task;
 
 static const char KIND_LETTERS[] = "BRQDM";
+// PHY formats: 11b, 11a/g, HT (11n), VHT (11ac), HE (11ax).
+static const char PHY_LETTERS[] = "bgnax";
+
+static uint8_t phy_bit(unsigned fmt)
+{
+    switch (fmt) {
+    case RX_BB_FORMAT_11B: return 1 << 0;
+    case RX_BB_FORMAT_11G: return 1 << 1;
+    case RX_BB_FORMAT_HT: return 1 << 2;
+    case RX_BB_FORMAT_VHT:
+    case RX_BB_FORMAT_VHT_MU: return 1 << 3;
+    default: return 1 << 4;              // HE SU/MU/ER SU/TB
+    }
+}
 
 static int kind_bit(char k)
 {
@@ -101,12 +120,19 @@ static void sniff_cb(void *buf, wifi_promiscuous_pkt_type_t type)
         return;
     }
     s_rx++;
+    // A transmitter address is never group-addressed or zero; such frames are malformed or misparsed.
+    const uint8_t *a2 = f + 10;
+    if ((a2[0] & 1) || !(a2[0] | a2[1] | a2[2] | a2[3] | a2[4] | a2[5])) {
+        s_badaddr++;
+        return;
+    }
 
     pkt_t k = {0};
     k.rssi = p->rx_ctrl.rssi;
     k.noise = p->rx_ctrl.noise_floor;
     k.ch = p->rx_ctrl.channel;
     k.ssid_len = 0xff;
+    k.phy = phy_bit(p->rx_ctrl.cur_bb_format);
     memcpy(k.addr2, f + 10, 6);
 
     uint8_t ftype = (f[0] >> 2) & 3, sub = (f[0] >> 4) & 15;
@@ -123,6 +149,9 @@ static void sniff_cb(void *buf, wifi_promiscuous_pkt_type_t type)
         }
     } else {
         k.kind = 'D';
+        if (!(sub & 4)) {                   // subtypes 4-7 and 12-15 carry no payload (Null, QoS Null)
+            k.dlen = (uint16_t)len;
+        }
         bool to_ds = f[1] & 1, from_ds = f[1] & 2;
         if (!to_ds && !from_ds) {
             memcpy(k.bssid, f + 16, 6);
@@ -197,7 +226,12 @@ static void add(const pkt_t *k)
             a->rssi_sum += k->rssi;
             a->noise_sum += k->noise;
             a->n++;
+            if (k->dlen) {
+                a->nd++;
+                a->dbytes += k->dlen;
+            }
             a->kinds |= 1 << kind_bit(k->kind);
+            a->phy |= k->phy;
             if (k->bssid[0] | k->bssid[1] | k->bssid[2] | k->bssid[3] | k->bssid[4] | k->bssid[5]) {
                 memcpy(a->bssid, k->bssid, 6);
             }
@@ -218,7 +252,10 @@ static void add(const pkt_t *k)
     a->rssi_sum = k->rssi;
     a->noise_sum = k->noise;
     a->n = 1;
+    a->nd = k->dlen ? 1 : 0;
+    a->dbytes = k->dlen;
     a->kinds = 1 << kind_bit(k->kind);
+    a->phy = k->phy;
 }
 
 static void flush(int64_t t_window_end)
@@ -236,6 +273,14 @@ static void flush(int64_t t_window_end)
             }
         }
         kinds[nk] = '\0';
+        char phy[6];
+        int np = 0;
+        for (int b = 0; b < 5; b++) {
+            if (a->phy & (1 << b)) {
+                phy[np++] = PHY_LETTERS[b];
+            }
+        }
+        phy[np] = '\0';
         rec_t r;
         rec_begin_at(&r, "W", t_window_end);
         rec_u32(&r, a->ch);
@@ -246,6 +291,9 @@ static void flush(int64_t t_window_end)
         rec_str(&r, kinds);
         rec_mac(&r, a->addr2);
         rec_mac(&r, a->bssid);
+        rec_u32(&r, a->nd);
+        rec_u32(&r, a->dbytes);
+        rec_str(&r, phy);
         rec_end(&r);
         a->used = false;
     }
@@ -395,6 +443,7 @@ void app_main(void)
     proto_register_counter("rx", &s_rx);
     proto_register_counter("qdrop", &s_qdrop);
     proto_register_counter("aggfull", &s_aggfull);
+    proto_register_counter("badaddr", &s_badaddr);
     proto_register_cmd("CH", cmd_ch);
     proto_register_cmd("HOP", cmd_hop);
 
