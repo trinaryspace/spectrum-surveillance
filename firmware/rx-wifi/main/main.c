@@ -1,0 +1,428 @@
+// R1: passive Wi-Fi receiver for the XIAO ESP32-C5.
+// Promiscuous mode only; the radio never transmits. Emits W/S/K records (docs/protocol.md).
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+
+#include "esp_event.h"
+#include "esp_system.h"
+#include "esp_timer.h"
+#include "esp_wifi.h"
+#include "freertos/FreeRTOS.h"
+#include "freertos/queue.h"
+#include "freertos/task.h"
+#include "nvs_flash.h"
+#include "proto.h"
+
+#define AGG_WINDOW_US   50000
+#define AGG_SLOTS       128
+#define SSID_SLOTS      96
+#define SSID_REPEAT_US  30000000LL
+#define MAX_CHANNELS    48
+
+// US channel plan: 2.4 GHz 1-11, 5 GHz UNII-1/2/2e/3.
+static const uint8_t CH_24[] = {1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11};
+static const uint8_t CH_5[] = {36, 40, 44, 48, 52, 56, 60, 64, 100, 104, 108, 112, 116, 120, 124,
+                               128, 132, 136, 140, 144, 149, 153, 157, 161, 165};
+
+typedef struct {
+    uint8_t addr2[6];
+    uint8_t bssid[6];
+    int8_t rssi;
+    int8_t noise;
+    uint8_t ch;
+    char kind;
+    uint8_t ssid_len;   // 0xff = frame carries no SSID element
+    char ssid[32];
+} pkt_t;
+
+typedef struct {
+    bool used;
+    uint8_t addr2[6];
+    uint8_t bssid[6];
+    uint8_t ch;
+    int8_t rssi_max;
+    int32_t rssi_sum;
+    int32_t noise_sum;
+    uint16_t n;
+    uint8_t kinds;      // bit per kind letter
+} agg_t;
+
+typedef struct {
+    uint8_t bssid[6];
+    int64_t last_sent;
+    uint8_t len;
+    char ssid[32];
+} ssid_t;
+
+static QueueHandle_t s_q;
+static volatile uint32_t s_rx, s_qdrop, s_aggfull;
+
+static uint8_t s_hop_list[MAX_CHANNELS];
+static volatile int s_hop_n;
+static volatile uint32_t s_dwell_ms = 200;
+static TaskHandle_t s_hop_task;
+
+static const char KIND_LETTERS[] = "BRQDM";
+
+static int kind_bit(char k)
+{
+    const char *p = strchr(KIND_LETTERS, k);
+    return p ? (int)(p - KIND_LETTERS) : 4;
+}
+
+// ---------------------------------------------------------------- receive callback (Wi-Fi task)
+
+static void parse_ssid(const uint8_t *ie, int len, pkt_t *k)
+{
+    for (int i = 0; i + 2 <= len;) {
+        uint8_t tag = ie[i], tlen = ie[i + 1];
+        if (i + 2 + tlen > len) {
+            return;
+        }
+        if (tag == 0) {
+            k->ssid_len = tlen > 32 ? 32 : tlen;
+            memcpy(k->ssid, ie + i + 2, k->ssid_len);
+            return;
+        }
+        i += 2 + tlen;
+    }
+}
+
+static void sniff_cb(void *buf, wifi_promiscuous_pkt_type_t type)
+{
+    if (type != WIFI_PKT_MGMT && type != WIFI_PKT_DATA) {
+        return;
+    }
+    const wifi_promiscuous_pkt_t *p = buf;
+    const uint8_t *f = p->payload;
+    int len = p->rx_ctrl.sig_len;
+    if (len < 24) {
+        return;
+    }
+    s_rx++;
+
+    pkt_t k = {0};
+    k.rssi = p->rx_ctrl.rssi;
+    k.noise = p->rx_ctrl.noise_floor;
+    k.ch = p->rx_ctrl.channel;
+    k.ssid_len = 0xff;
+    memcpy(k.addr2, f + 10, 6);
+
+    uint8_t ftype = (f[0] >> 2) & 3, sub = (f[0] >> 4) & 15;
+    if (ftype == 0) {
+        memcpy(k.bssid, f + 16, 6);
+        switch (sub) {
+        case 8: k.kind = 'B'; break;
+        case 5: k.kind = 'R'; break;
+        case 4: k.kind = 'Q'; break;
+        default: k.kind = 'M'; break;
+        }
+        if ((sub == 8 || sub == 5) && len > 36 + 4) {
+            parse_ssid(f + 36, len - 36 - 4, &k);   // fixed fields 12 B, FCS 4 B
+        }
+    } else {
+        k.kind = 'D';
+        bool to_ds = f[1] & 1, from_ds = f[1] & 2;
+        if (!to_ds && !from_ds) {
+            memcpy(k.bssid, f + 16, 6);
+        } else if (to_ds && !from_ds) {
+            memcpy(k.bssid, f + 4, 6);
+        } else if (!to_ds && from_ds) {
+            memcpy(k.bssid, f + 10, 6);
+        }
+    }
+    if (xQueueSend(s_q, &k, 0) != pdTRUE) {
+        s_qdrop++;
+    }
+}
+
+// ---------------------------------------------------------------- aggregation + SSIDs
+
+static agg_t s_agg[AGG_SLOTS];
+static ssid_t s_ssid[SSID_SLOTS];
+
+static void note_ssid(const pkt_t *k, int64_t now)
+{
+    if (k->ssid_len == 0xff) {
+        return;
+    }
+    int slot = -1, oldest = 0;
+    for (int i = 0; i < SSID_SLOTS; i++) {
+        if (memcmp(s_ssid[i].bssid, k->addr2, 6) == 0) {
+            slot = i;
+            break;
+        }
+        if (s_ssid[i].last_sent < s_ssid[oldest].last_sent) {
+            oldest = i;
+        }
+    }
+    bool changed = false;
+    if (slot < 0) {
+        slot = oldest;
+        memcpy(s_ssid[slot].bssid, k->addr2, 6);
+        s_ssid[slot].last_sent = 0;
+        changed = true;
+    } else if (s_ssid[slot].len != k->ssid_len || memcmp(s_ssid[slot].ssid, k->ssid, k->ssid_len)) {
+        changed = true;
+    }
+    s_ssid[slot].len = k->ssid_len;
+    memcpy(s_ssid[slot].ssid, k->ssid, k->ssid_len);
+    if (changed || now - s_ssid[slot].last_sent > SSID_REPEAT_US) {
+        rec_t r;
+        rec_begin(&r, "S");
+        rec_mac(&r, s_ssid[slot].bssid);
+        rec_hex(&r, (const uint8_t *)s_ssid[slot].ssid, s_ssid[slot].len);
+        if (rec_end(&r)) {
+            s_ssid[slot].last_sent = now;
+        }
+    }
+}
+
+static void add(const pkt_t *k)
+{
+    int free_slot = -1;
+    for (int i = 0; i < AGG_SLOTS; i++) {
+        agg_t *a = &s_agg[i];
+        if (!a->used) {
+            if (free_slot < 0) {
+                free_slot = i;
+            }
+            continue;
+        }
+        if (a->ch == k->ch && memcmp(a->addr2, k->addr2, 6) == 0) {
+            if (k->rssi > a->rssi_max) {
+                a->rssi_max = k->rssi;
+            }
+            a->rssi_sum += k->rssi;
+            a->noise_sum += k->noise;
+            a->n++;
+            a->kinds |= 1 << kind_bit(k->kind);
+            if (k->bssid[0] | k->bssid[1] | k->bssid[2] | k->bssid[3] | k->bssid[4] | k->bssid[5]) {
+                memcpy(a->bssid, k->bssid, 6);
+            }
+            return;
+        }
+    }
+    if (free_slot < 0) {
+        s_aggfull++;
+        return;
+    }
+    agg_t *a = &s_agg[free_slot];
+    memset(a, 0, sizeof *a);
+    a->used = true;
+    memcpy(a->addr2, k->addr2, 6);
+    memcpy(a->bssid, k->bssid, 6);
+    a->ch = k->ch;
+    a->rssi_max = k->rssi;
+    a->rssi_sum = k->rssi;
+    a->noise_sum = k->noise;
+    a->n = 1;
+    a->kinds = 1 << kind_bit(k->kind);
+}
+
+static void flush(int64_t t_window_end)
+{
+    for (int i = 0; i < AGG_SLOTS; i++) {
+        agg_t *a = &s_agg[i];
+        if (!a->used) {
+            continue;
+        }
+        char kinds[6];
+        int nk = 0;
+        for (int b = 0; b < 5; b++) {
+            if (a->kinds & (1 << b)) {
+                kinds[nk++] = KIND_LETTERS[b];
+            }
+        }
+        kinds[nk] = '\0';
+        rec_t r;
+        rec_begin_at(&r, "W", t_window_end);
+        rec_u32(&r, a->ch);
+        rec_i32(&r, a->rssi_max);
+        rec_i32(&r, (a->rssi_sum - (int32_t)a->n / 2) / (int32_t)a->n);
+        rec_u32(&r, a->n);
+        rec_i32(&r, a->noise_sum / (int32_t)a->n);
+        rec_str(&r, kinds);
+        rec_mac(&r, a->addr2);
+        rec_mac(&r, a->bssid);
+        rec_end(&r);
+        a->used = false;
+    }
+}
+
+static void agg_task(void *arg)
+{
+    int64_t window_end = esp_timer_get_time() + AGG_WINDOW_US;
+    pkt_t k;
+    for (;;) {
+        int64_t now = esp_timer_get_time();
+        TickType_t wait = 0;
+        if (window_end > now) {
+            wait = pdMS_TO_TICKS((window_end - now) / 1000) + 1;
+        }
+        if (xQueueReceive(s_q, &k, wait) == pdTRUE) {
+            add(&k);
+            note_ssid(&k, esp_timer_get_time());
+        }
+        now = esp_timer_get_time();
+        if (now >= window_end) {
+            flush(window_end);
+            window_end += AGG_WINDOW_US;
+            if (window_end < now) {
+                window_end = now + AGG_WINDOW_US;
+            }
+        }
+    }
+}
+
+// ---------------------------------------------------------------- channel control
+
+static void tune(uint8_t ch)
+{
+    esp_err_t err = esp_wifi_set_channel(ch, WIFI_SECOND_CHAN_NONE);
+    if (err != ESP_OK) {
+        char reason[24];
+        snprintf(reason, sizeof reason, "tune-failed-%u", ch);
+        proto_err("CH", reason);
+        return;
+    }
+    rec_t r;
+    rec_begin(&r, "K");
+    rec_u32(&r, ch);
+    rec_end(&r);
+}
+
+static void hop_task(void *arg)
+{
+    int idx = 0;
+    for (;;) {
+        int n = s_hop_n;
+        if (n <= 0) {
+            ulTaskNotifyTake(pdTRUE, portMAX_DELAY);    // parked: wait for a new HOP command
+            idx = 0;
+            continue;
+        }
+        if (idx >= n) {
+            idx = 0;
+        }
+        tune(s_hop_list[idx++]);
+        if (ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(s_dwell_ms))) {
+            idx = 0;                                    // list changed: restart from its start
+        }
+    }
+}
+
+static int append(uint8_t *list, int n, const uint8_t *src, int m)
+{
+    for (int i = 0; i < m && n < MAX_CHANNELS; i++) {
+        list[n++] = src[i];
+    }
+    return n;
+}
+
+static void cmd_ch(int argc, char **argv)
+{
+    if (argc != 2) {
+        proto_err("CH", "usage");
+        return;
+    }
+    int ch = atoi(argv[1]);
+    if (ch < 1 || ch > 177) {
+        proto_err("CH", "range");
+        return;
+    }
+    s_hop_n = 0;
+    xTaskNotifyGive(s_hop_task);
+    tune((uint8_t)ch);
+    proto_ack(argc, argv);
+}
+
+static void cmd_hop(int argc, char **argv)
+{
+    if (argc != 3) {
+        proto_err("HOP", "usage");
+        return;
+    }
+    int dwell = atoi(argv[1]);
+    if (dwell < 20 || dwell > 60000) {
+        proto_err("HOP", "dwell");
+        return;
+    }
+    uint8_t list[MAX_CHANNELS];
+    int n = 0;
+    if (!strcmp(argv[2], "ALL") || !strcmp(argv[2], "24")) {
+        n = append(list, n, CH_24, sizeof CH_24);
+    }
+    if (!strcmp(argv[2], "ALL") || !strcmp(argv[2], "5")) {
+        n = append(list, n, CH_5, sizeof CH_5);
+    }
+    if (n == 0) {
+        for (char *p = argv[2]; *p && n < MAX_CHANNELS;) {
+            int ch = atoi(p);
+            if (ch >= 1 && ch <= 177) {
+                list[n++] = (uint8_t)ch;
+            }
+            char *colon = strchr(p, ':');
+            if (!colon) {
+                break;
+            }
+            p = colon + 1;
+        }
+    }
+    if (n == 0) {
+        proto_err("HOP", "list");
+        return;
+    }
+    s_hop_n = 0;
+    memcpy(s_hop_list, list, n);
+    s_dwell_ms = dwell;
+    s_hop_n = n;
+    xTaskNotifyGive(s_hop_task);
+    proto_ack(argc, argv);
+}
+
+// ---------------------------------------------------------------- startup
+
+void app_main(void)
+{
+    esp_err_t err = nvs_flash_init();
+    if (err == ESP_ERR_NVS_NO_FREE_PAGES || err == ESP_ERR_NVS_NEW_VERSION_FOUND) {
+        ESP_ERROR_CHECK(nvs_flash_erase());
+        ESP_ERROR_CHECK(nvs_flash_init());
+    }
+    proto_init("wifi");
+    proto_register_counter("rx", &s_rx);
+    proto_register_counter("qdrop", &s_qdrop);
+    proto_register_counter("aggfull", &s_aggfull);
+    proto_register_cmd("CH", cmd_ch);
+    proto_register_cmd("HOP", cmd_hop);
+
+    // Give the host a moment to attach and see H before the radio starts (also eases debugging).
+    vTaskDelay(pdMS_TO_TICKS(2000));
+
+    s_q = xQueueCreate(512, sizeof(pkt_t));
+    xTaskCreate(agg_task, "agg", 6144, NULL, 6, NULL);
+
+    ESP_ERROR_CHECK(esp_event_loop_create_default());
+    wifi_init_config_t cfg = WIFI_INIT_CONFIG_DEFAULT();
+    ESP_ERROR_CHECK(esp_wifi_init(&cfg));
+    ESP_ERROR_CHECK(esp_wifi_set_storage(WIFI_STORAGE_RAM));
+    ESP_ERROR_CHECK(esp_wifi_set_country_code("US", false));
+    ESP_ERROR_CHECK(esp_wifi_set_mode(WIFI_MODE_NULL));
+    ESP_ERROR_CHECK(esp_wifi_start());
+    esp_wifi_set_band_mode(WIFI_BAND_MODE_AUTO);
+
+    wifi_promiscuous_filter_t filt = {
+        .filter_mask = WIFI_PROMIS_FILTER_MASK_MGMT | WIFI_PROMIS_FILTER_MASK_DATA,
+    };
+    ESP_ERROR_CHECK(esp_wifi_set_promiscuous_filter(&filt));
+    ESP_ERROR_CHECK(esp_wifi_set_promiscuous_rx_cb(sniff_cb));
+    ESP_ERROR_CHECK(esp_wifi_set_promiscuous(true));
+
+    // Default: survey every US channel, 200 ms each, until the host says otherwise.
+    int n = append(s_hop_list, 0, CH_24, sizeof CH_24);
+    n = append(s_hop_list, n, CH_5, sizeof CH_5);
+    s_hop_n = n;
+    xTaskCreate(hop_task, "hop", 3072, NULL, 7, &s_hop_task);
+}

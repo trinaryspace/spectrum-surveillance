@@ -1,0 +1,127 @@
+# SPDX-License-Identifier: GPL-3.0-or-later
+
+mainmenu "dfsweep: cell and ISM band power"
+
+config APP_RX_GAIN
+	int "Fixed receive gain index at boot (-1: hardware AGC)"
+	range -1 127
+	default 60
+	help
+	  PHY gain table index, not dB. A fixed gain needs CONFIG_ESP_SDR_RFTEST
+	  (librftest.a); without it the receiver runs on the AGC and records
+	  report gain_idx -1. Clamped to the largest calibrated index. The
+	  GAIN command changes it at run time.
+
+config APP_RX_BW_MHZ
+	int "Analog low-pass filter, two-sided MHz (0: widest)"
+	range 0 69
+	default 51
+	help
+	  esp_sdr_rx_set_bandwidth(). 51 MHz (filter code 4) leaves the
+	  +-20 MHz that the 80 MS/s steps use within the pass band; the
+	  PHY's own setting (about +-11 MHz) would cut the step edges.
+
+config APP_SAMPLES
+	int "Complex samples per burst"
+	range 256 8192
+	default 4096
+	help
+	  A multiple of 256 (one FFT segment). 4096 is 51 us at 80 MS/s,
+	  102 us at 40 MS/s, 16 Welch segments.
+
+config APP_HALF_SPAN_KHZ
+	int "Usable half span of one capture in kHz"
+	range 5000 20000
+	default 20000
+	help
+	  FFT bins further than this from the LO are not used (at 40 MS/s
+	  the Nyquist edge is 20000 kHz anyway). Survey steps and carrier
+	  pieces are at most twice this wide.
+
+config APP_DC_GUARD_BINS
+	int "FFT bins on either side of the LO left out (DC, LO leakage)"
+	range 0 8
+	default 1
+	help
+	  Bins |k| <= this are excluded; the power of a band that contains
+	  the LO is extrapolated from the rest of the band. 1 is +-469 kHz at
+	  80 MS/s and +-234 kHz at 40 MS/s.
+
+config APP_SURVEY_40MSPS
+	bool "Survey (SURVEY, SCAN) and carriers at 40 MS/s instead of 80 MS/s"
+	help
+	  The ISM captures always run at 40 MS/s.
+
+config APP_SCAN_AT_BOOT
+	bool "Continuous survey at boot"
+	default y
+
+config APP_SCAN_START_MHZ
+	int "Continuous survey start at boot (MHz)"
+	default 2496
+
+config APP_SCAN_STOP_MHZ
+	int "Continuous survey stop at boot (MHz)"
+	default 2690
+
+config APP_SCAN_STEP_MHZ
+	int "Survey step (MHz), default for SURVEY and SCAN"
+	range 1 40
+	default 40
+
+config APP_ISM_AT_BOOT
+	bool "ISM band captures in the loop at boot"
+	default y
+
+config APP_ISM_CENTRE1_MHZ
+	int "First ISM capture centre (MHz)"
+	default 2421
+
+config APP_ISM_CENTRE2_MHZ
+	int "Second ISM capture centre (MHz)"
+	default 2462
+
+config APP_TDD_LO_MHZ
+	int "TDD band (B41/n41) lower edge (MHz)"
+	default 2496
+
+config APP_TDD_HI_MHZ
+	int "TDD band (B41/n41) upper edge (MHz)"
+	default 2690
+
+config APP_TDD_BURSTS
+	int "Bursts per carrier piece in the TDD band"
+	range 1 16
+	default 8
+
+config APP_TDD_PERCENTILE
+	int "Percentile of the TDD burst powers reported in C records"
+	range 1 100
+	default 75
+
+config APP_TDD_SURVEY_BURSTS
+	int "Bursts per survey step in the TDD band (E records)"
+	range 1 8
+	default 4
+
+config APP_DUTY_MARGIN_DB
+	int "Duty threshold above the tracked noise floor (dB)"
+	range 1 40
+	default 6
+
+config APP_CYCLE_MIN_MS
+	int "Shortest loop cycle in ms (0: as fast as the radio goes)"
+	range 0 10000
+	default 0
+
+config APP_TX_RING_SIZE
+	int "Record output buffer in bytes"
+	default 8192
+
+# USB start delay (and DFU, which needs MCUboot: off in this simple-boot image).
+source "$(ZEPHYR_ESP_SDR_ZEPHYR_MODULE_DIR)/apps/common/Kconfig"
+
+# USB device identity (VID, PID, strings) for the sample USB helper.
+source "samples/subsys/usb/common/Kconfig.sample_usbd"
+
+source "Kconfig.zephyr"

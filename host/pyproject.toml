@@ -1,0 +1,28 @@
+[build-system]
+requires = ["setuptools>=61"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "sss"
+version = "0.1.0"
+description = "Host pipeline for the spectrum surveillance receivers (ESP32 boards over USB serial)"
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+    "pyserial>=3.5",
+    "numpy>=1.24",
+    "zstandard>=0.21",
+    "rich>=13",
+]
+
+[project.optional-dependencies]
+dev = ["pytest"]
+
+[project.scripts]
+sss = "sss.cli:main"
+
+[tool.setuptools.packages.find]
+include = ["sss*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

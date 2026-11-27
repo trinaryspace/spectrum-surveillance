@@ -1,0 +1,21 @@
+/*
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ */
+
+/ {
+	chosen {
+		/* Logs and printk on UART0 (D6 TX, D7 RX); the USB port carries records only. */
+		zephyr,console = &uart0;
+		zephyr,shell-uart = &uart0;
+	};
+};
+
+zephyr_udc0: &usb_otg {
+	status = "okay";
+
+	/* Records out, commands in (docs/protocol.md). */
+	cdc_acm_uart0: cdc_acm_uart0 {
+		compatible = "zephyr,cdc-acm-uart";
+		label = "ESP-SDR dfsweep";
+	};
+};

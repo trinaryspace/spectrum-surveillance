@@ -1,5 +1,121 @@
 # Host pipeline
 
-Python package `sss` (ingest, clock alignment, bearing, emitters, outputs, web view).
-Runs on Windows for development and on the target Raspberry Pi 4B (1 GB RAM, Raspberry Pi OS Lite 64-bit).
-Keep dependencies lean: numpy, scipy, SQLite, zstd. No pandas or pyarrow.
+Python package `sss`: finds the receiver boards on USB, reads their record lines
+(`docs/protocol.md`), aligns each board's clock to the host, records everything raw, and shows a
+live table of what is being picked up (Wi-Fi APs and clients, BLE devices) with channel,
+frequency and signal strength.
+
+Runs on Windows for development and on the target Raspberry Pi 4B (1 GB RAM, Raspberry Pi OS Lite
+64-bit, Python 3.11). Dependencies are kept lean: pyserial, numpy, zstandard, rich (pytest for dev).
+
+## Install
+
+Windows:
+
+```
+cd host
+py -3.12 -m venv .venv
+.venv\Scripts\pip install -e .[dev]
+.venv\Scripts\python -m pytest -q
+```
+
+Raspberry Pi:
+
+```
+cd host
+python3 -m venv .venv
+.venv/bin/pip install -e .[dev]
+```
+
+On Linux the user needs access to the serial devices (`sudo usermod -aG dialout $USER`, then log in again).
+
+The `sss` command is then at `.venv\Scripts\sss` (or `.venv/bin/sss`); `python -m sss` works too.
+
+## Commands
+
+### `sss ports`
+
+Probes every USB serial port with an Espressif (0x303A, e.g. the C5's USB-Serial-JTAG 303A:1001) or
+Zephyr (0x2FE3) vendor ID: opens it, sends `VER`, and waits up to 2.5 s for the `H` hello. Prints
+rx_id, port, USB serial number, board, firmware version and MAC. Boards are always identified by
+rx_id, never by COM port number. `--all-ports` probes every serial port; `--probe-timeout S` changes
+the wait. When nothing answers, the silent or busy ports are listed.
+
+Opening a port never resets the board: RTS (which resets an ESP over USB-Serial-JTAG) is kept low.
+
+### `sss monitor`
+
+```
+sss monitor [--record/--no-record] [--data DIR] [--hop MS] [--channels ALL|24|5|1:6:11]
+            [--age S] [--rows N] [--duration S]
+```
+
+Opens every detected board (one reader thread per port) and shows, refreshed twice a second:
+
+- a panel per board: lines/s, the board's counters (`odrop`, `qdrop`, ...), current Wi-Fi channel
+  (from `K`), clock drift in ppm and fit residual, log/malformed line counts, last ACK/ERR;
+- Wi-Fi access points (sent beacons or probe responses), strongest first: SSID, BSSID, channel,
+  MHz, RSSI last/max, frames, age. `(r)` marks a randomized (locally administered) MAC. A `*` after
+  the channel means the AP was also heard while the radio listened on other channels (2.4 GHz
+  adjacent-channel leakage); the channel shown is the one with the strongest signal;
+- Wi-Fi clients: address, randomized?, the SSID (or BSSID) they talk to or `(probing)`, channels;
+- BLE devices: address, random?, label (name, else company, plus service hints such as Google
+  Fast Pair / Exposure Notification / Tile), RSSI last/max/average, adverts/s, age.
+
+Emitters not heard for `--age` seconds (default 60) disappear. `--rows` caps each table (default 25).
+
+`--hop 200 --channels ALL` sends `HOP,200,ALL` to the wifi board at start (`24`, `5`, or `1:6:11`
+also work). Without `--hop` the board keeps whatever it was doing.
+
+Recording is on by default: every raw line goes to `data/<YYYYmmdd-HHMMSS>.sss.zst` at the repo root
+(`--data DIR` or `$SSS_DATA` to change, `--no-record` to disable). Ctrl-C exits and closes the file.
+
+Without hardware: `sss monitor --fake` runs two synthetic boards (wifi + ble) through the same
+pipeline (not recorded unless `--record` is given). `--duration 10` exits after 10 s.
+
+### `sss send <rx_id> <command...>`
+
+Sends one command and prints the replies for 1 s (`--wait S`), hiding the high-rate T/W/B lines
+(`--all` shows them):
+
+```
+sss send wifi HOP 200 ALL
+sss send wifi CH,6
+sss send ble STAT
+```
+
+### `sss replay <file> [--speed X | --summary]`
+
+Feeds a recording through the same pipeline. `--speed 1` (default) is real time, `--speed 10` ten
+times faster, `--speed 0` as fast as possible. `--summary` prints record counts per type and board
+and the final emitter tables without the live view (no aging there unless `--age` is given).
+
+### `sss raw <rx_id>`
+
+Prints the raw lines of one board, for debugging. `--hide T,W` drops record types,
+`--port COM12` skips discovery (useful when a board does not answer `VER`).
+
+## Recording format
+
+zstandard-compressed text, one line per received line: `host_ns<TAB>rx_id<TAB>line`, where
+`host_ns` is `time.monotonic_ns()` at arrival. Lines with rx_id `#` are metadata (start wall-clock
+time, board identities, commands sent). The file is block-flushed every ~2 s, so it stays readable
+after a crash. Decompress by hand with `zstd -dc file.sss.zst`.
+
+## Layout
+
+| Module | Contents |
+| --- | --- |
+| `sss/proto.py` | Line -> typed record (`parse`, `parse_strict`), `format_command` |
+| `sss/ports.py` | Port discovery (`discover`), `SerialLink` line I/O |
+| `sss/clock.py` | `ClockFit`: board `t_us` -> host ns from `T` heartbeats (min latency per 1 s, 30 s least squares) |
+| `sss/record.py` | `Recorder`, `read_recording` |
+| `sss/emitters.py` | `EmitterTable`: Wi-Fi / BLE detections, labels, aging, size cap |
+| `sss/pipeline.py` | `Pipeline.feed(host_ns, rx_id, line)`: per-board state and emitter updates |
+| `sss/view.py` | rich renderables |
+| `sss/fake.py` | `FakeBoard`, `fake_session`: synthetic data for tests and `--fake` |
+| `sss/cli.py` | the `sss` command |
+
+Direction finding is not built yet. Its seam is in `sss/pipeline.py`: an `AngleSource` (fed by the
+base board's `A` encoder records) and `Pipeline.detection_sinks`, which receive every detection with
+its host time and the bearing at that time.

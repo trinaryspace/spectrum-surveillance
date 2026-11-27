@@ -1,0 +1,108 @@
+# ESP → host record protocol
+
+Single source of truth for every line the receivers send and every command they accept.
+Firmware: `firmware/common/proto`. Host: `host/sss/proto.py`. Change all three together.
+
+## Line rules
+
+- ASCII, fields separated by `,`, terminated by `\n` (a preceding `\r` is ignored). Max 255 bytes.
+- Field 1 is the record type, field 2 is the sender's clock in microseconds since boot (`t_us`, unsigned 64-bit).
+- Free text (SSIDs, BLE names) is sent as lowercase hex so commas and non-ASCII bytes never break a line.
+- MAC addresses are `aa:bb:cc:dd:ee:ff`, most significant byte first.
+- **The host speaks first.** ESP-IDF boards stay silent after boot until they receive any line (the host
+  sends `VER` on connect), and go silent again after 0.5 s of output nobody reads. Writing to a
+  USB-Serial-JTAG port that no host is reading can wedge its transmit path. The Zephyr boards (cell) gate
+  on DTR instead.
+- Any line that does not start with a known type followed by `,` is not a record (bootloader output, ESP-IDF
+  logs). The host keeps it in the raw recording and otherwise ignores it.
+
+## Records common to every board
+
+| Type | Fields after `type,t_us` | Meaning |
+| --- | --- | --- |
+| `H` | `rx_id,board,fw_version,mac` | Hello: at boot, every 10 s, and in reply to `VER` |
+| `T` | (none) | Clock heartbeat every 100 ms |
+| `ACK` | `command,args...` | A command was applied; `t_us` is when it took effect. The command name is the first field, its arguments follow, e.g. `ACK,<t>,HOP,200,ALL` |
+| `ERR` | `command,reason` | A command was rejected, or a scheduled action failed (e.g. `ERR,<t>,CH,tune-failed-149` during hopping). `reason` is one token, no commas |
+| `N` | `key=value,...` | Counters, every 5 s and in reply to `STAT`. ESP-IDF boards send `lines`, `odrop`, `cmds`, `heap`, `nohost` (lines held back while no host was reading), `rst` (ESP-IDF reset reason, 14 = power glitch); boards append their own (R1: `rx`, `qdrop`, `aggfull`; R2: `adv`, `restart`) |
+
+`rx_id` values: `wifi` (R1), `ble` (R2), `cell-lo` (R3), `cell-hi` (R4), `base`, `out`, or a bench tool name.
+`odrop` counts output lines dropped because the USB buffer was full (host not reading fast enough).
+
+## R1 Wi-Fi (`rx_id=wifi`)
+
+| Type | Fields after `type,t_us` | Meaning |
+| --- | --- | --- |
+| `W` | `ch,rssi_max,rssi_mean,n,noise,kinds,addr2,bssid` | One transmitter on one channel, aggregated over 50 ms |
+| `S` | `bssid,ssid_hex` | SSID of a BSSID; sent when first seen and again every 30 s |
+| `K` | `ch` | Radio is now listening on channel `ch` (sent on every hop or park) |
+
+- `ch` is the channel the radio was tuned to, not necessarily the transmitter's own channel: strong 2.4 GHz
+  signals are also heard on neighbouring channels. Take the channel with the highest RSSI as the real one.
+- `rssi_max`, `rssi_mean`, `noise`: dBm at the ESP's RF input.
+- `S` is only sent for beacons and probe responses (an AP's own SSID). SSIDs that clients probe for are not
+  reported.
+- Randomized addresses: for Wi-Fi, bit `0x02` of the first octet is set. For BLE, use `addr_type` 1 or 3.
+- `kinds`: the frame kinds seen from this transmitter in the window, any of
+  `B` beacon, `R` probe response, `Q` probe request, `D` data, `M` other management.
+- `bssid`: from the frame's address fields; `00:00:00:00:00:00` when the frame carries none (probe
+  requests to the broadcast BSSID, 4-address data frames).
+
+## R2 BLE / 802.15.4 (`rx_id=ble`)
+
+| Type | Fields after `type,t_us` | Meaning |
+| --- | --- | --- |
+| `B` | `rssi,addr,addr_type,adv_type,company_id,svc16,name_hex` | One BLE advertisement |
+| `Z` | `ch,rssi,lqi,pan,src,frame_type` | One 802.15.4 frame (not implemented yet) |
+
+- `addr_type`: 0 public, 1 random, 2 public identity, 3 random identity.
+- `adv_type`: 0 ADV_IND, 1 ADV_DIRECT_IND, 2 ADV_SCAN_IND, 3 ADV_NONCONN_IND, 4 SCAN_RSP.
+- `company_id`: 4 hex digits from the first manufacturer-specific data field, or empty.
+- `svc16`: 4 hex digits, the first 16-bit service UUID (list or service data), or empty.
+- `name_hex`: complete or shortened local name, hex, or empty.
+
+## R3/R4 cell and ISM (`rx_id=cell-lo`, `cell-hi`)
+
+| Type | Fields after `type,t_us` | Meaning |
+| --- | --- | --- |
+| `C` | `f_khz,bw_khz,p_dbfs,gain_idx,clipped` | Power of one carrier |
+| `E` | `f0_khz,bin_khz,n,p_mean_hex,p_peak_hex,duty_hex` | Band powers in 1 MHz bins (survey steps and the ISM scan) |
+| `R` | `f_khz,rate,gain_idx,iq_base64` | Raw burst for cell-ID decode (not implemented yet) |
+
+- `C`: `p_dbfs` has one decimal. `gain_idx` is -1 under AGC. `clipped` is the largest per-burst count of
+  samples at full scale. For TDD bands (2496–2690 MHz) the power is the 75th percentile of 8 bursts.
+  `t_us` is the first burst.
+- `E`: `bin_khz` is always 1000 and one record carries at most 32 bins; longer steps are split into
+  consecutive records. `p_mean_hex` and `p_peak_hex` hold one byte per bin, `v = round(2*(dBFS+128))`,
+  so dBFS = v/2 - 128 (-127.5 to -0.5 in 0.5 dB steps); `v = 0` means no data for that bin.
+  `p_peak` is the highest single-segment power (3.2 us segments at 80 MS/s, 6.4 us at 40 MS/s).
+  `duty_hex`: one byte per bin, `round(255 * fraction of segments above the duty threshold)`.
+- Counters in `N`: `steps`, `sps` (steps/s), `caps`, `tune_err`, `cap_err`, `tune_us`, `dsp_us`, `cyc_ms`.
+
+## Base and probing — not implemented yet
+
+| Type | Fields after `type,t_us` | Meaning |
+| --- | --- | --- |
+| `A` | `count,index_count` | Encoder count, from the base board |
+| `X` | `ch,tx_start_us,tx_end_us` | Probe transmitted by R1 |
+
+## Commands (host → board)
+
+Same line rules, at most 127 bytes. The board answers with `ACK` or `ERR`.
+
+| Command | Boards | Effect |
+| --- | --- | --- |
+| `PING` | all | `ACK,PING` |
+| `VER` | all | Sends `H` |
+| `STAT` | all | Sends `N` |
+| `CH,<n>` | wifi | Stop hopping and listen on channel `n` |
+| `HOP,<dwell_ms>,<list>` | wifi | Hop over `<list>` with `dwell_ms` per channel. `<list>` is `ALL`, `24`, `5`, or channels separated by `:` |
+| `SURVEY,<f_start_mhz>,<f_stop_mhz>[,<step_mhz>]` | cell | One stepped survey as `E` records; `ACK` after the last one |
+| `SCAN,<on\|off>` or `SCAN,<start>,<stop>[,<step>]` | cell | Continuous survey loop (default 2496–2690 MHz) |
+| `LIST,<f_khz>:<bw_khz>,...` | cell | Replace the carrier list (`LIST,+,...` appends, `LIST` clears; max 16) |
+| `SWEEP,<on\|off>` | cell | Loop over the carrier list as `C` records |
+| `ISM,<on\|off>` | cell | Include the 2.4 GHz scan in the loop (default on) |
+| `GAIN,<idx\|auto>` | cell | Fixed gain index or AGC |
+| `DUTY,<auto\|dbfs>` | cell | Duty-cycle threshold: tracked noise floor + 6 dB, or fixed |
+| `ROLE,<cell-lo\|cell-hi>` | cell | Set `rx_id` (RAM only), then sends `H` |
+| `USJ` | cell | Hand the USB port back to USB-Serial-JTAG for reflashing |

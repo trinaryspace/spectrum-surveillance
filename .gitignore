@@ -34,3 +34,8 @@ desktop.ini
 Thumbs.db
 .vscode/
 .idea/
+
+# ESP-IDF generated config (sdkconfig.defaults is the source)
+sdkconfig
+sdkconfig.old
+dependencies.lock
