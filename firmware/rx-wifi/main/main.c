@@ -186,6 +186,20 @@ static void note_ssid(const pkt_t *k, int64_t now)
             oldest = i;
         }
     }
+    bool blank = true;                   // empty or all-NUL: a hidden network, or a response without a name
+    for (int i = 0; i < k->ssid_len; i++) {
+        if (k->ssid[i]) {
+            blank = false;
+            break;
+        }
+    }
+    if (blank && slot >= 0) {
+        for (int i = 0; i < s_ssid[slot].len; i++) {
+            if (s_ssid[slot].ssid[i]) {
+                return;                  // keep the name already known for this BSSID
+            }
+        }
+    }
     bool changed = false;
     if (slot < 0) {
         slot = oldest;
