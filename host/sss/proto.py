@@ -15,6 +15,7 @@ from typing import Callable, Union
 
 MAX_LINE = 255
 ZERO_MAC = "00:00:00:00:00:00"
+PHY_LETTERS = "bgnax"   # 11b, 11a/g, HT, VHT, HE
 _MAC_RE = re.compile(r"^[0-9a-fA-F]{2}(:[0-9a-fA-F]{2}){5}$")
 
 
@@ -78,6 +79,9 @@ class WifiTx:
     kinds: str
     addr2: str
     bssid: str
+    nd: int | None = None       # data frames carrying payload (None: old 8-field record)
+    dbytes: int | None = None   # their total length in bytes, MAC header to FCS
+    phy: str = ""               # PHY formats seen, any of "bgnax"
     type = "W"
 
 
@@ -268,11 +272,19 @@ def _p_ack(t, f):
 
 
 def _p_wifi(t, f):
+    if len(f) not in (8, 11):
+        raise ProtoError(f"W: expected 8 or 11 fields after t_us, got {len(f)}")
     kinds = f[5]
     if not kinds or any(c not in "BRQDM" for c in kinds):
         raise ProtoError(f"bad kinds {kinds!r}")
+    nd = dbytes = None
+    phy = ""
+    if len(f) == 11:
+        nd, dbytes, phy = _int(f[8]), _int(f[9]), f[10]
+        if any(c not in PHY_LETTERS for c in phy):
+            raise ProtoError(f"bad phy {phy!r}")
     return WifiTx(t, _int(f[0]), _int(f[1]), _int(f[2]), _int(f[3]), _int(f[4]), kinds,
-                  _mac(f[6]), _mac(f[7]))
+                  _mac(f[6]), _mac(f[7]), nd, dbytes, phy)
 
 
 def _p_ssid(t, f):
@@ -295,7 +307,7 @@ _PARSERS: dict[str, tuple[int | None, Callable]] = {
     "ACK": (None, _p_ack),
     "ERR": (2, lambda t, f: Err(t, f[0], f[1])),
     "N": (None, lambda t, f: Counters(t, _counters(f))),
-    "W": (8, _p_wifi),
+    "W": (None, _p_wifi),
     "S": (2, _p_ssid),
     "K": (1, lambda t, f: Channel(t, _int(f[0]))),
     "B": (7, _p_ble),
@@ -356,6 +368,17 @@ def format_command(*args) -> str:
     if len(line) > 127:  # firmware command buffer is 128 bytes including NUL
         raise ValueError("command too long")
     return line
+
+
+def is_bogus_transmitter(mac: str) -> bool:
+    """A transmitter address can never be group-addressed (bit 0x01 of the first octet) or all zero;
+    such W records come from frames without a real addr2 (old firmware sent them)."""
+    return mac == ZERO_MAC or bool(int(mac[:2], 16) & 0x01)
+
+
+def is_hidden_ssid(ssid: str | None) -> bool:
+    """Empty or all-NUL SSID: the AP hides its name."""
+    return ssid is not None and not ssid.strip("\x00")
 
 
 def is_locally_administered(mac: str) -> bool:

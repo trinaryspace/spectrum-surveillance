@@ -46,14 +46,22 @@ Opening a port never resets the board: RTS (which resets an ESP over USB-Serial-
 ### `sss monitor`
 
 ```
-sss monitor [--record/--no-record] [--data DIR] [--hop MS] [--channels ALL|24|5|1:6:11]
-            [--age S] [--rows N] [--duration S]
+sss monitor [--record/--no-record] [--data DIR] [--hop MS [--channels ALL|24|5|1:6:11] | --wifi-ch N]
+            [--cell-scan LO:HI[:STEP]] [--cell-gain N|auto]
+            [--cell-duty DBFS|auto] [--age S] [--rows N] [--duration S]
 ```
 
 Opens every detected board (one reader thread per port) and shows, refreshed twice a second:
 
 - a panel per board: lines/s, the board's counters (`odrop`, `qdrop`, ...), current Wi-Fi channel
   (from `K`), clock drift in ppm and fit residual, log/malformed line counts, last ACK/ERR;
+- Activity (last 15 s): the busiest Wi-Fi transmitters by data bytes per second *of listening* on
+  their channel (the receiver hops, so raw rates would be diluted ~36x), with frames/s, data
+  frames/s, kB/s, PHY formats seen (`b` 11b, `g` 11a/g, `n` HT, `a` VHT, `x` HE) and `x base`, the
+  ratio to the transmitter's own 10-minute baseline (median of 15 s windows). Below it, one ISM row
+  (busy % per Wi-Fi channel 1-11 from the cell board's duty, and the "BT gap": duty in the quiet
+  1 MHz bins outside the strong Wi-Fi channels, where Classic Bluetooth hopping shows) and one n41
+  row (duty, mean power and peak vs baseline; a nearby phone's uplink raises these);
 - Wi-Fi access points (sent beacons or probe responses), strongest first: SSID, BSSID, channel,
   MHz, RSSI last/max, frames, age. `(r)` marks a randomized (locally administered) MAC. A `*` after
   the channel means the AP was also heard while the radio listened on other channels (2.4 GHz
@@ -63,6 +71,19 @@ Opens every detected board (one reader thread per port) and shows, refreshed twi
   Fast Pair / Exposure Notification / Tile), RSSI last/max/average, adverts/s, age.
 
 Emitters not heard for `--age` seconds (default 60) disappear. `--rows` caps each table (default 25).
+
+`--wifi-ch 149` parks the wifi board on one channel (`CH,149`): every frame on that channel is
+heard, which makes the activity rates of one network much less noisy.
+`--cell-gain 40` (or `auto`) sends `GAIN,40` to the cell boards at start, e.g. to stop a strong
+nearby AP from clipping the ADC. Measured on the DevKitC: below 60 the cell bands lose SNR quickly
+(AWS +6 dB at 60, +4 at 50, +1 at 40), so keep 60 unless clipping matters more than sensitivity.
+`--cell-duty -42` sends `DUTY,-42`: a fixed duty threshold in dBFS per 1 MHz bin. The automatic
+threshold follows the lowest noise floor of the whole scan, which is too low where the receiver's
+response is higher (n41 idle duty 11-28 % with `auto`, about 1 % at -42).
+
+Marks: while the monitor runs in a Windows console, press a digit or letter to mark an event
+(say `1` when a download starts, `2` when it stops). The mark is written into the recording as
+`# mark <key> <HH:MM:SS>` and the last few are shown under the tables; `sss timeline` lists them.
 
 `--hop 200 --channels ALL` sends `HOP,200,ALL` to the wifi board at start (`24`, `5`, or `1:6:11`
 also work). Without `--hop` the board keeps whatever it was doing.
@@ -90,6 +111,22 @@ Feeds a recording through the same pipeline. `--speed 1` (default) is real time,
 times faster, `--speed 0` as fast as possible. `--summary` prints record counts per type and board
 and the final emitter tables without the live view (no aging there unless `--age` is given).
 
+### `sss timeline <file> [--step S] [--top N]`
+
+Replays a recording as fast as possible and prints one line per `--step` seconds (default 10):
+wall-clock time, marks in that step, ISM busy % on channels 1/6/11, BT-gap duty and its ratio to
+baseline, n41 duty, ratio and peak dBFS, then the `--top` (default 5) busiest Wi-Fi transmitters
+(label, last two address octets, tuned channel, kB/s, or frames/s for recordings made before the
+firmware sent byte counts, and `x` vs baseline). The baseline is the median of the previous
+10 minutes of steps. Example:
+
+```
+18:03:08 [1] ISM1/6/11 48/50/49%  BT 46.8% x1.0  n41 36.7% x0.9 pk -11  | NETGEAR01(18:32) ch8 120.4kB/s x31; ...
+```
+
+A 2-hour recording takes about 1.5 minutes. Pipe it to a file or `| findstr "\["` to see only
+the marked steps.
+
 ### `sss raw <rx_id>`
 
 Prints the raw lines of one board, for debugging. `--hide T,W` drops record types,
@@ -111,6 +148,8 @@ after a crash. Decompress by hand with `zstd -dc file.sss.zst`.
 | `sss/clock.py` | `ClockFit`: board `t_us` -> host ns from `T` heartbeats (min latency per 1 s, 30 s least squares) |
 | `sss/record.py` | `Recorder`, `read_recording` |
 | `sss/emitters.py` | `EmitterTable`: Wi-Fi / BLE detections, labels, aging, size cap |
+| `sss/activity.py` | `Activity`: per-transmitter rates per second of listening, ISM / n41 duty, baselines |
+| `sss/timeline.py` | `timeline()`: per-step rows of a recording (`sss timeline`) |
 | `sss/pipeline.py` | `Pipeline.feed(host_ns, rx_id, line)`: per-board state and emitter updates |
 | `sss/view.py` | rich renderables |
 | `sss/fake.py` | `FakeBoard`, `fake_session`: synthetic data for tests and `--fake` |

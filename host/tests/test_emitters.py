@@ -54,7 +54,28 @@ def test_hidden_ssid():
     t = EmitterTable()
     feed(t, f"S,1,{AP_MAC},", 0)
     feed(t, f"W,1,36,-50,-50,1,-95,B,{AP_MAC},{AP_MAC}", 0)
-    assert t.wifi_rows(0)[0][0].label == "<hidden>"
+    assert t.wifi_rows(0)[0][0].label == "(hidden)"
+
+
+def test_all_nul_ssid_is_hidden():
+    t = EmitterTable()
+    feed(t, f"S,1,{AP_MAC},{'00' * 8}", 0)
+    feed(t, f"W,1,36,-50,-50,1,-95,B,{AP_MAC},{AP_MAC}", 0)
+    feed(t, f"W,1,36,-60,-60,2,-95,D,{CLI_MAC},{AP_MAC}", 0)
+    aps, clients = t.wifi_rows(0)
+    assert aps[0].label == "(hidden)"
+    assert clients[0].label == f"-> {AP_MAC}"
+
+
+def test_bogus_transmitters_ignored():
+    t = EmitterTable()
+    feed(t, "W,1,8,-60,-60,3,-95,DQ,ff:ff:ff:ff:ff:ff,00:00:00:00:00:00", 0)
+    feed(t, "W,1,8,-60,-60,3,-95,D,00:00:00:00:00:00,00:00:00:00:00:00", 0)
+    feed(t, "W,1,8,-60,-60,3,-95,D,01:00:5e:00:00:01,00:11:22:33:44:55", 0)
+    assert t.wifi_rows(0) == ([], [])
+    p = Pipeline()
+    p.feed(S, "wifi", "W,1,8,-60,-60,3,-95,DQ,ff:ff:ff:ff:ff:ff,00:00:00:00:00:00")
+    assert not p.table.entries and not p.activity.txs
 
 
 def test_ble_label_and_random():
@@ -109,3 +130,21 @@ def test_pipeline_with_fake_session():
     assert abs(wifi.clock.drift_ppm - 25.0) < 15
     assert abs(pipe.boards["ble"].clock.drift_ppm + 12.0) < 15
     assert seen and all(b is None for b in seen)  # no angle source attached yet
+
+
+def test_hidden_ssid_does_not_overwrite_known_name():
+    from sss.activity import Activity
+    t = EmitterTable()
+    act = Activity()
+    lines = [f"S,1,{AP_MAC},{'NETGEAR01'.encode().hex()}", f"S,2,{AP_MAC},", f"S,3,{AP_MAC},{'00' * 9}"]
+    for i, line in enumerate(lines):
+        feed(t, line, i)
+        act.feed("wifi", parse(line), i * S)
+    feed(t, f"W,4,149,-36,-36,1,-95,B,{AP_MAC},{AP_MAC}", 4)
+    assert t.ssid_of(AP_MAC) == "NETGEAR01" and act.ssids[AP_MAC] == "NETGEAR01"
+    assert t.wifi_rows(5 * S)[0][0].label == "NETGEAR01"
+    feed(t, f"S,5,{AP_MAC},{'Renamed'.encode().hex()}", 5)       # a real new name still replaces it
+    assert t.ssid_of(AP_MAC) == "Renamed"
+    t2 = EmitterTable()
+    feed(t2, f"S,1,{AP_MAC},", 0)                                  # hidden first: kept as hidden
+    assert t2.ssid_of(AP_MAC) == ""

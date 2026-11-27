@@ -9,6 +9,7 @@ from rich.panel import Panel
 from rich.table import Table
 from rich.text import Text
 
+from .activity import Activity
 from .emitters import EmitterTable
 from .pipeline import NS, Pipeline
 from .spectrum import Spectrum
@@ -100,9 +101,12 @@ def emitter_tables(table: EmitterTable, now_ns: int, rows: int = 25) -> list[Tab
     return out
 
 
-def monitor_view(pipe: Pipeline, now_ns: int, rows: int = 25, footer: str = "") -> Group:
-    parts = [board_panels(pipe, now_ns), *emitter_tables(pipe.table, now_ns, rows),
-             *spectrum_tables(pipe.spectrum, now_ns)]
+def monitor_view(pipe: Pipeline, now_ns: int, rows: int = 25, footer: str = "",
+                 marks: list[str] | None = None) -> Group:
+    parts = [board_panels(pipe, now_ns), *activity_tables(pipe.activity, now_ns),
+             *emitter_tables(pipe.table, now_ns, rows), *spectrum_tables(pipe.spectrum, now_ns)]
+    if marks:
+        parts.append(Text("marks: " + "   ".join(marks[-6:]), style="bold magenta"))
     if footer:
         parts.append(Text(footer, style="dim"))
     return Group(*parts)
@@ -120,7 +124,8 @@ def summary_view(pipe: Pipeline, rows: int = 25) -> Group:
     for rx_id in sorted(pipe.boards):
         b = pipe.boards[rx_id]
         t.add_row(rx_id, *(str(b.records.get(ty, 0)) for ty in types), str(b.logs), str(b.malformed), str(b.lines))
-    return Group(t, board_panels(pipe, pipe.now_ns), *emitter_tables(pipe.table, pipe.now_ns, rows),
+    return Group(t, board_panels(pipe, pipe.now_ns), *activity_tables(pipe.activity, pipe.now_ns),
+                 *emitter_tables(pipe.table, pipe.now_ns, rows),
                  *spectrum_tables(pipe.spectrum, pipe.now_ns))
 
 
@@ -159,4 +164,70 @@ def spectrum_tables(spec: Spectrum, now_ns: int) -> list:
             c_t.add_row(f"{c.f_khz / 1000:.1f}", f"{c.bw_khz / 1000:.1f}", f"{c.p_dbfs:.1f}", str(c.gain_idx),
                         "yes" if c.clipped else "", _age(now_ns, c.last_ns))
         out.append(c_t)
+    return out
+
+
+# ---------------------------------------------------------------- activity
+
+
+def fmt_x(x: float | None) -> str:
+    if x is None:
+        return "-"
+    return f"x{x:.0f}" if x >= 10 else f"x{x:.1f}"
+
+
+def _pct(v: float | None) -> str:
+    return "-" if v is None else f"{100 * v:.0f}"
+
+
+def _x_style(x: float | None) -> str:
+    if x is None:
+        return "dim"
+    return "bold red" if x >= 5 else "yellow" if x >= 2 else ""
+
+
+def activity_lines(act: Activity, now_ns: int) -> list[Text]:
+    """Compact ISM and n41 rows."""
+    sp = act.spectrum(now_ns)
+    if sp is None:
+        return []
+    ism = Text("ISM busy %  ")
+    for ch in range(1, 12):
+        v = sp.ch_busy.get(ch)
+        x = None if v is None else v / max(sp.ch_busy_base.get(ch) or 0.0, 0.005)
+        style = _x_style(x) if sp.ch_busy_base.get(ch) is not None else ""
+        ism.append(f"ch{ch} {_pct(v)}  ", style=style)
+    bt = sp.bt_gap
+    base = "" if sp.bt_gap_base is None else f", base {100 * sp.bt_gap_base:.1f}%"
+    ism.append(f"| BT gap {'-' if bt is None else f'{100 * bt:.1f}%'} ")
+    ism.append(fmt_x(sp.x_bt_gap), style=_x_style(sp.x_bt_gap))
+    ism.append(f" ({sp.bt_gap_bins} quiet bins{base})", style="dim")
+    n41 = Text("n41 2496-2690  ")
+    n41.append(f"duty {'-' if sp.n41_duty is None else f'{100 * sp.n41_duty:.1f}%'} ")
+    n41.append(fmt_x(sp.x_n41), style=_x_style(sp.x_n41))
+    if sp.n41_db is not None:
+        b = "" if sp.n41_db_base is None else f" (base {sp.n41_db_base:.1f})"
+        n41.append(f"   mean {sp.n41_db:.1f} dBFS{b}")
+    if sp.n41_peak is not None:
+        n41.append(f"   peak {sp.n41_peak:.1f} dBFS", style="red" if sp.n41_peak > -6 else "")
+    return [ism, n41]
+
+
+def activity_tables(act: Activity, now_ns: int, rows: int = 10) -> list:
+    out = []
+    wrows = act.wifi_rows(now_ns)
+    win = act.window_ns / NS
+    if wrows:
+        t = Table(title=f"Activity (last {win:.0f} s)   rates per second of listening on the channel, "
+                        f"x = vs 10-min baseline", title_justify="left", expand=False)
+        for col in ("transmitter", "address", "ch", "listen", "frames/s", "data/s", "kB/s", "phy", "x base",
+                    "RSSI"):
+            t.add_column(col, justify="left" if col in ("transmitter", "address", "phy") else "right")
+        for r in wrows[:rows]:
+            kbs = "?" if r.data_bps is None else f"{r.data_bps / 1000:.1f}"
+            t.add_row(r.label[:28], r.addr, str(r.ch), f"{r.listen_s:.1f}s", f"{r.frames_ps:.0f}",
+                      f"{r.data_fps:.0f}", kbs, r.phy, Text(fmt_x(r.x), style=_x_style(r.x)),
+                      Text(str(r.rssi_max), style=_rssi_style(r.rssi_max)))
+        out.append(t)
+    out.extend(activity_lines(act, now_ns))
     return out

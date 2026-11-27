@@ -20,7 +20,8 @@ from .clock import ClockFit
 from .emitters import EmitterTable
 from .proto import (DETECTIONS, Ack, Channel, Counters, Encoder, Err, Hello, ProtoError, Ssid, Tick,
                     parse_strict)
-from .proto import Carrier, IsmBins
+from .proto import Carrier, IsmBins, WifiTx, is_bogus_transmitter
+from .activity import Activity
 from .record import META
 from .spectrum import Spectrum
 
@@ -83,6 +84,7 @@ class Pipeline:
                  use_clock: bool = True):
         self.table = table if table is not None else EmitterTable()
         self.spectrum = Spectrum()
+        self.activity = Activity()
         self.boards: dict[str, BoardState] = {}
         self.angle_source = angle_source
         self.detection_sinks: list[DetectionSink] = []
@@ -115,6 +117,9 @@ class Pipeline:
                 b.last_log = line[:120]
             return None
         b.records[rec.type] += 1
+        if isinstance(rec, WifiTx) and is_bogus_transmitter(rec.addr2):
+            return None             # no real transmitter address (old firmware)
+        self.activity.feed(rx_id, rec, host_ns)
 
         if isinstance(rec, Tick):
             b.clock.add(rec.t_us, host_ns)

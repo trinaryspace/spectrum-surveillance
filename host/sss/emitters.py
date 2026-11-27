@@ -9,7 +9,8 @@ import math
 from collections import OrderedDict
 from dataclasses import dataclass, field
 
-from .proto import ZERO_MAC, BleAdv, Ssid, WifiTx, is_locally_administered
+from .proto import (ZERO_MAC, BleAdv, Ssid, WifiTx, is_bogus_transmitter, is_hidden_ssid,
+                    is_locally_administered)
 
 NS = 1_000_000_000
 
@@ -172,7 +173,11 @@ class EmitterTable:
         if isinstance(rec, BleAdv):
             return self._ble(rec, now_ns)
         if isinstance(rec, Ssid):
-            self.ssids[rec.bssid] = rec.ssid
+            # Some APs alternate between their name and an empty / all-NUL one (e.g. in probe
+            # responses): a hidden SSID never replaces a known name.
+            old = self.ssids.get(rec.bssid)
+            if not (is_hidden_ssid(rec.ssid) and old and not is_hidden_ssid(old)):
+                self.ssids[rec.bssid] = rec.ssid
             self.ssids.move_to_end(rec.bssid)
             while len(self.ssids) > self.max_ssids:
                 self.ssids.popitem(last=False)
@@ -185,7 +190,9 @@ class EmitterTable:
             self.entries.popitem(last=False)
             self.evicted += 1
 
-    def _wifi(self, w: WifiTx, now_ns: int) -> WifiEmitter:
+    def _wifi(self, w: WifiTx, now_ns: int) -> WifiEmitter | None:
+        if is_bogus_transmitter(w.addr2):
+            return None
         key = ("wifi", w.addr2, w.ch)
         e = self.entries.get(key)
         if e is None:
@@ -259,10 +266,10 @@ class EmitterTable:
                          ZERO_MAC)
             if is_ap:
                 ssid = self.ssids.get(addr)
-                label = "<hidden>" if ssid == "" else (ssid or "")
+                label = "(hidden)" if is_hidden_ssid(ssid) else (ssid or "")
             else:
                 ssid = self.ssids.get(bssid) if bssid != ZERO_MAC else None
-                if ssid:
+                if ssid and not is_hidden_ssid(ssid):
                     label = f"-> {ssid}"
                 elif bssid != ZERO_MAC:
                     label = f"-> {bssid}"

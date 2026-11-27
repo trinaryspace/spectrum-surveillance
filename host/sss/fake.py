@@ -161,20 +161,28 @@ class FakeBoard:
                 continue
             rssi = ap["rssi"] - 8 * sep + rng.randint(-4, 3)
             kinds = "B" if rng.random() < 0.8 else rng.choice(["BD", "R", "D"])
-            out.append((t, f"W,{t},{ch},{rssi},{rssi - 2},1,-95,{kinds},{ap['addr']},{ap['addr']}"))
+            nd = 1 if "D" in kinds else 0
+            db = rng.randint(80, 1500) * nd
+            phy = rng.choice("bg") if ch <= 14 and "D" not in kinds else ("g" if "D" not in kinds else "n")
+            out.append((t, f"W,{t},{ch},{rssi},{rssi - 2},1,-95,{kinds},{ap['addr']},{ap['addr']},"
+                           f"{nd},{db},{phy}"))
             self.counters["rx"] += 1
             if "B" in kinds and t / 1e6 - ap["last_s"] > 30:
                 ap["last_s"] = t / 1e6
                 out.append((t, f"S,{t},{ap['addr']},{ap['ssid'].encode().hex()}"))
-        for c in self.clients:
+        for i, c in enumerate(self.clients):
             ap = c["ap"]
-            if ap is not None and ap["ch"] == ch and rng.random() < 0.3:
-                n = rng.randint(1, 6)
+            busy = i == 0  # one client streams: many large frames whenever its channel is heard
+            if ap is not None and ap["ch"] == ch and (busy or rng.random() < 0.3):
+                n = rng.randint(20, 60) if busy else rng.randint(1, 6)
+                nd = n if busy else rng.randint(0, n)          # the rest: Null / QoS Null
+                db = sum(rng.randint(1200, 1560) if busy else rng.randint(60, 400) for _ in range(nd))
                 rssi = c["rssi"] + rng.randint(-3, 3)
-                out.append((t, f"W,{t},{ch},{rssi},{rssi - 3},{n},-95,D,{c['addr']},{ap['addr']}"))
+                out.append((t, f"W,{t},{ch},{rssi},{rssi - 3},{n},-95,D,{c['addr']},{ap['addr']},"
+                               f"{nd},{db},{rng.choice(['n', 'x'])}"))
             elif rng.random() < 0.02:
                 rssi = c["rssi"] + rng.randint(-3, 3)
-                out.append((t, f"W,{t},{ch},{rssi},{rssi},1,-95,Q,{c['addr']},00:00:00:00:00:00"))
+                out.append((t, f"W,{t},{ch},{rssi},{rssi},1,-95,Q,{c['addr']},00:00:00:00:00:00,0,0,b"))
         return out
 
     def _ble_adv(self, t: int, d: dict) -> str:

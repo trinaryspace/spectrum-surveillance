@@ -1,4 +1,4 @@
-"""`sss` command line: ports, monitor, send, replay, raw."""
+"""`sss` command line: ports, monitor, send, replay, timeline, raw."""
 from __future__ import annotations
 
 import argparse
@@ -18,6 +18,7 @@ from .pipeline import NS, Pipeline
 from .ports import BoardInfo, SerialLink, candidate_ports, discover
 from .proto import format_command, parse
 from .record import Recorder, read_recording
+from .timeline import format_row, timeline
 from .view import monitor_view, summary_view
 
 console = Console()
@@ -154,6 +155,41 @@ def cmd_ports(args) -> int:
 _CHANNELS_RE = re.compile(r"^(ALL|24|5|\d+(:\d+)*)$")
 
 
+def _keys_pressed() -> list[str]:
+    """Keys pressed since the last call (Windows console only; empty elsewhere or when not a tty)."""
+    if sys.platform != "win32" or not sys.stdin or not sys.stdin.isatty():
+        return []
+    import msvcrt
+    keys = []
+    while msvcrt.kbhit():
+        ch = msvcrt.getwch()
+        if ch in ("\x00", "\xe0"):       # function / arrow key: a second code follows
+            msvcrt.getwch()
+            continue
+        keys.append(ch)
+    return keys
+
+
+def _cell_gain(value: str) -> str:
+    if value.lower() == "auto":
+        return "auto"
+    if not value.isdigit():
+        raise argparse.ArgumentTypeError("--cell-gain takes a gain index (0, 1, ...) or auto")
+    return value
+
+
+def _cell_duty(value: str) -> str:
+    if value.lower() == "auto":
+        return "auto"
+    try:
+        v = int(value)
+    except ValueError:
+        v = 1
+    if not -127 <= v <= 0:
+        raise argparse.ArgumentTypeError("--cell-duty takes a threshold in dBFS (e.g. -42) or auto")
+    return str(v)
+
+
 def cmd_monitor(args) -> int:
     if not _CHANNELS_RE.match(args.channels):
         console.print("[red]--channels must be ALL, 24, 5 or a list like 1:6:11[/]")
@@ -185,18 +221,33 @@ def cmd_monitor(args) -> int:
             wifi.send("HOP", args.hop, args.channels)
             if recorder:
                 recorder.meta(f"sent wifi HOP,{args.hop},{args.channels}")
-    if args.cell_scan:
-        parts = args.cell_scan.split(":")
-        cells = [src for rx, src in sources.items() if rx.startswith("cell")]
-        if not cells:
-            console.print("[yellow]--cell-scan given but no cell board found[/]")
-        for src in cells:
-            src.send("SCAN", *parts)
+    if args.wifi_ch is not None:
+        wifi = sources.get("wifi")
+        if wifi is None:
+            console.print("[yellow]--wifi-ch given but no wifi board found[/]")
+        else:
+            wifi.send("CH", args.wifi_ch)
             if recorder:
-                recorder.meta(f"sent {src.info.rx_id} SCAN,{','.join(parts)}")
+                recorder.meta(f"sent wifi CH,{args.wifi_ch}")
+    cell_cmds = []
+    if args.cell_gain is not None:
+        cell_cmds.append(("--cell-gain", "GAIN", [args.cell_gain]))
+    if args.cell_duty is not None:
+        cell_cmds.append(("--cell-duty", "DUTY", [args.cell_duty]))
+    if args.cell_scan:
+        cell_cmds.append(("--cell-scan", "SCAN", args.cell_scan.split(":")))
+    cells = [src for rx, src in sources.items() if rx.startswith("cell")]
+    for opt, cmd, parts in cell_cmds:
+        if not cells:
+            console.print(f"[yellow]{opt} given but no cell board found[/]")
+        for src in cells:
+            src.send(cmd, *parts)
+            if recorder:
+                recorder.meta(f"sent {src.info.rx_id} {cmd},{','.join(parts)}")
 
     footer = f"recording to {recorder.path}" if recorder else "not recording"
-    footer += "   Ctrl-C to quit"
+    footer += "   press 0-9 or a-z to mark an event   Ctrl-C to quit"
+    marks: list[str] = []
     t_end = time.monotonic() + args.duration if args.duration else None
     try:
         with Live(console=console, auto_refresh=False, vertical_overflow="crop") as live:
@@ -213,6 +264,14 @@ def cmd_monitor(args) -> int:
                     if recorder:
                         recorder.write(host_ns, rx_id, line)
                     pipe.feed(host_ns, rx_id, line)
+                for k in _keys_pressed():
+                    if k == "\x03":
+                        raise KeyboardInterrupt
+                    if len(k) == 1 and k.isascii() and k.isalnum():
+                        stamp = time.strftime("%H:%M:%S")
+                        if recorder:
+                            recorder.meta(f"mark {k} {stamp}")
+                        marks.append(f"{k} @ {stamp}")
                 now = time.monotonic_ns()
                 for rx_id, s in sources.items():
                     pipe.board(rx_id).host_drops = s.drops
@@ -221,7 +280,7 @@ def cmd_monitor(args) -> int:
                 if recorder:
                     recorder.maybe_flush()
                 pipe.expire(now)
-                live.update(monitor_view(pipe, now, args.rows, footer), refresh=True)
+                live.update(monitor_view(pipe, now, args.rows, footer, marks), refresh=True)
     except KeyboardInterrupt:
         pass
     finally:
@@ -270,6 +329,17 @@ def cmd_raw(args) -> int:
                     out.write(line + "\n")
                 out.flush()
     except KeyboardInterrupt:
+        pass
+    return 0
+
+
+def cmd_timeline(args) -> int:
+    out = sys.stdout
+    try:
+        for row in timeline(read_recording(args.file, include_meta=True), step_s=args.step, top=args.top):
+            out.write(format_row(row) + "\n")
+            out.flush()
+    except (KeyboardInterrupt, BrokenPipeError):
         pass
     return 0
 
@@ -335,10 +405,16 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("--record", action=argparse.BooleanOptionalAction, default=None,
                     help="write a raw recording (default: on)")
     sp.add_argument("--data", help="recording directory (default: <repo>/data or $SSS_DATA)")
-    sp.add_argument("--hop", type=int, metavar="MS", help="send HOP,<MS>,<channels> to the wifi board at start")
+    wg = sp.add_mutually_exclusive_group()
+    wg.add_argument("--hop", type=int, metavar="MS", help="send HOP,<MS>,<channels> to the wifi board at start")
+    wg.add_argument("--wifi-ch", type=int, metavar="N", help="park the wifi board on channel N (sends CH,N)")
     sp.add_argument("--channels", default="ALL", help="ALL, 24, 5 or a list like 1:6:11 (with --hop)")
     sp.add_argument("--cell-scan", metavar="LO:HI[:STEP]",
                     help="send SCAN,<LO>,<HI>[,<STEP>] (MHz) to cell boards at start, e.g. 1920:2700:40")
+    sp.add_argument("--cell-gain", type=_cell_gain, metavar="N|auto",
+                    help="send GAIN,<N> or GAIN,auto to cell boards at start")
+    sp.add_argument("--cell-duty", type=_cell_duty, metavar="DBFS|auto",
+                    help="send DUTY,<dBFS> or DUTY,auto to cell boards at start, e.g. -42")
     sp.add_argument("--duration", type=float, help="exit after S seconds (non-interactive runs)")
     sp.add_argument("--fake", action="store_true", help=argparse.SUPPRESS)
     sp.set_defaults(fn=cmd_monitor)
@@ -360,6 +436,12 @@ def build_parser() -> argparse.ArgumentParser:
     table_opts(sp, None)
     sp.set_defaults(fn=cmd_replay)
 
+    sp = sub.add_parser("timeline", help="one row per time step of a recording: marks, activity")
+    sp.add_argument("file")
+    sp.add_argument("--step", type=float, default=10.0, help="seconds per row (default 10)")
+    sp.add_argument("--top", type=int, default=5, help="Wi-Fi transmitters per row (default 5)")
+    sp.set_defaults(fn=cmd_timeline)
+
     sp = sub.add_parser("raw", help="print raw lines from one board")
     probing(sp)
     sp.add_argument("rx_id")
@@ -372,6 +454,12 @@ def build_parser() -> argparse.ArgumentParser:
 
 def main(argv: list[str] | None = None) -> int:
     args = build_parser().parse_args(argv)
+    # SSIDs and BLE names can hold emoji; a cp1252 console or redirected output must not crash on them.
+    for stream in (sys.stdout, sys.stderr):
+        try:
+            stream.reconfigure(errors="replace")
+        except (AttributeError, ValueError):
+            pass
     return args.fn(args) or 0
 
 
