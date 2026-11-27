@@ -35,11 +35,22 @@ class SerialSource:
         self.drops = 0
         self.error: str | None = None
 
+    # ESP-IDF boards stay silent until the host speaks (docs/protocol.md), and go silent again if
+    # nobody read their output, e.g. between discovery closing the port and this reader reopening it.
+    WAKE_AFTER_NS = 1_500_000_000
+
     def run(self, q: queue.Queue, stop: threading.Event) -> None:
         try:
+            self.link.send("VER")
+            last_rx = last_wake = time.monotonic_ns()
             while not stop.is_set():
                 lines = self.link.readlines()
                 now = time.monotonic_ns()
+                if lines:
+                    last_rx = now
+                elif now - last_rx > self.WAKE_AFTER_NS and now - last_wake > self.WAKE_AFTER_NS:
+                    self.link.send("VER")
+                    last_wake = now
                 for line in lines:
                     try:
                         q.put_nowait((now, self.rx_id, line))
