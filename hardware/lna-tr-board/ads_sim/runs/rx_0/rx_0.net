@@ -1,0 +1,44 @@
+#uselib "ckt" , "S2P"
+Options ResourceUsage=yes UseNutmegFormat=no EnableOptim=no TopDesignName="rx_0"
+model MSub1 MSUB H=0.5080 mm Er=3.66 Mur=1 Cond=5.8e7 Hu=3.9e+34 mil T=35 um TanD=0.0037 Rough=0 mm DielectricLossModel=1 FreqForEpsrTanD=1.0 GHz LowFreqForTanD=1.0 kHz HighFreqForTanD=1.0 THz RoughnessModel=2
+Port:Term1 p1 0 Num=1 Z=50 Ohm Noise=no
+Port:Term2 p2 0 Num=2 Z=50 Ohm Noise=no
+MLIN2:TJ1 p1 i1 Subst="MSub1" W=1.0800 mm L=2.5000 mm Wall1=1.0E+30 mil Wall2=1.0E+30 mil Mod=1
+MLIN2:NC1 i1 i2 Subst="MSub1" W=0.3000 mm L=1.5000 mm Wall1=1.0E+30 mil Wall2=1.0E+30 mil Mod=1
+S2P:U2 i2 i3 0 File="C:/Users/afpim/Repos/Spectrum_Surveillance_RF/Wideband_LNA/ads_sim/sw_rx_thru.s2p" Type="touchstone" InterpMode="linear" InterpDom="" ExtrapMode="constant" Temp=27.0 CheckPassivity=0
+MLIN2:NT1 i3 i4 Subst="MSub1" W=0.3000 mm L=0.6500 mm Wall1=1.0E+30 mil Wall2=1.0E+30 mil Mod=1
+MLIN2:TU1 i4 a1 Subst="MSub1" W=1.0800 mm L=1.2000 mm Wall1=1.0E+30 mil Wall2=1.0E+30 mil Mod=1
+C:C1 a1 C1_x C=150 pF
+L:C1_esl C1_x a2 L=0.3 nH R=0.15 Ohm Noise=no
+MLIN2:TLb a2 a3 Subst="MSub1" W=1.0800 mm L=1.2000 mm Wall1=1.0E+30 mil Wall2=1.0E+30 mil Mod=1
+MLIN2:TNi a3 din Subst="MSub1" W=0.2500 mm L=0.7500 mm Wall1=1.0E+30 mil Wall2=1.0E+30 mil Mod=1
+S2P:DUT din dout gdev File="C:/Users/afpim/Repos/Spectrum_Surveillance_RF/Wideband_LNA/ads_sim/device_deembedded_8g.s2p" Type="touchstone" InterpMode="linear" InterpDom="" ExtrapMode="constant" Temp=27.0 CheckPassivity=0
+L:Lg gdev 0 L=0.0333681 nH R=1e-6 Ohm
+MLIN2:TNo dout b1 Subst="MSub1" W=0.2500 mm L=0.7500 mm Wall1=1.0E+30 mil Wall2=1.0E+30 mil Mod=1
+MLIN2:TLc1 b1 tee Subst="MSub1" W=1.0800 mm L=0.6000 mm Wall1=1.0E+30 mil Wall2=1.0E+30 mil Mod=1
+R:L1_r2 tee l1a R=0.018 Ohm
+R:L1_r1 l1a l1b R=53 Ohm
+C:L1_c l1b vdd C=0.035 pF
+Z_Port:L1_rv l1a l1c Z[1,1]=0.000216*sqrt(freq)
+L:L1_l l1c vdd L=56 nH
+C:C3 vdd C3_x C=100 pF
+L:C3_esl C3_x 0 L=0.45 nH R=0.15 Ohm Noise=no
+C:C4 vdd C4_x C=1e+06 pF
+L:C4_esl C4_x 0 L=0.6 nH R=0.02 Ohm Noise=no
+MLIN2:TLc2 tee b2 Subst="MSub1" W=1.0800 mm L=1.2000 mm Wall1=1.0E+30 mil Wall2=1.0E+30 mil Mod=1
+C:C2 b2 C2_x C=150 pF
+L:C2_esl C2_x o1 L=0.3 nH R=0.15 Ohm Noise=no
+MLIN2:TU2 o1 o2 Subst="MSub1" W=1.0800 mm L=1.2000 mm Wall1=1.0E+30 mil Wall2=1.0E+30 mil Mod=1
+MLIN2:NT2 o2 o3 Subst="MSub1" W=0.3000 mm L=0.6500 mm Wall1=1.0E+30 mil Wall2=1.0E+30 mil Mod=1
+S2P:U3 o4 o3 0 File="C:/Users/afpim/Repos/Spectrum_Surveillance_RF/Wideband_LNA/ads_sim/sw_rx_thru.s2p" Type="touchstone" InterpMode="linear" InterpDom="" ExtrapMode="constant" Temp=27.0 CheckPassivity=0
+MLIN2:NC2 o4 o5 Subst="MSub1" W=0.3000 mm L=1.5000 mm Wall1=1.0E+30 mil Wall2=1.0E+30 mil Mod=1
+MLIN2:TJ2 o5 p2 Subst="MSub1" W=1.0800 mm L=2.5000 mm Wall1=1.0E+30 mil Wall2=1.0E+30 mil Mod=1
+S_Param:SP1 CalcS=yes CalcY=no CalcZ=no GroupDelayAperture=1e-4 FreqConversion=no FreqConversionPort=1 StatusLevel=2 CalcNoise=no SortNoise=0 BandwidthForNoise=1.0 Hz DevOpPtLevel=0 SPSS_WSP=yes \
+SweepVar="freq" SweepPlan="SP1_stim" OutputPlan="SP1_Output"
+SweepPlan: SP1_stim Start=0.01 GHz Stop=8.0 GHz Step=0.01 GHz
+OutputPlan:SP1_Output \
+      Type="Output" \
+      UseEquationNestLevel=yes \
+      EquationNestLevel=2 \
+      UseSavedEquationNestLevel=yes \
+      SavedEquationNestLevel=2

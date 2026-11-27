@@ -1,0 +1,21 @@
+
+hpeesofsim (*) 635.shp Oct 26 2025, MINT version 5
+    (64-bit windows built: Mon Oct 27, 2025 05:08:04 +0000)
+
+***** Simulation started at Wed Nov 11 18:08:41 2026
+      Running on host: "LAPTOP-FUBJP63C"
+      In Directory: "C:\Users\afpim\Repos\ads-designs\ads-workspaces\wilkinson-1x4-0p8-6g-meander-ufl-pad6\results\physical\sim"
+      Process ID: 14720
+
+Parsing the netlist ...
+Flattening the netlist ...
+
+SP SP1[1] <circh2a57gv4.ckt>   freq=(100 MHz->8 GHz)
+
+Checking for unresolved variables ...
+Flushing data (please wait) ...
+     ... data flush done.
+
+Resource usage:
+  Total stopwatch time     =     1.86 seconds.
+

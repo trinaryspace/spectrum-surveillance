@@ -1,0 +1,58 @@
+# FINAL BOARD: the inline 1 -> 4 meandered Wilkinson tree (wilkinson-1x4-0p8-6g-meander, divider
+# unchanged) + a 6 dB Pi pad on every output + a Hirose U.FL at every port, with the parts actually
+# fitted: E96 1 % isolation resistors, 150 / 37.4 / 150 ohm pads, 0.7 mm solder-filled wire vias.
+spec_version: 1
+name: wilkinson-1x4-0p8-6g-meander-ufl-pad6
+recipe: wilkinson_tree
+
+params:
+  z0: 50 Ohm
+  outputs: 4                  # 2 levels
+  sections: 4                 # quarter-wave sections per divider branch (Cohn 1968)
+  band: [0.8 GHz, 6 GHz]
+  branch_gap: 0.5 mm          # 0402 isolation resistors
+  output_pitch: 10 mm         # uniform centre-to-centre spacing of ports 2..5
+  layout: meander
+  meander_spacing_h: 3        # >= 3h between adjacent runs (docs/research/meander-lines.md)
+  connector:                  # EM only: footprint + ground vias at every port (ads_agent.em.connector)
+    type: ufl                 # Hirose U.FL-R-SMT-1 land pattern
+    via_d: 0.7 mm             # 0.7 mm hole filled with solder around 24 AWG wire
+    vias_per_pad: 2           # 2 per ground pad = 4 per connector
+  output_pad:                 # 6 dB Pi attenuator on every output (recipes/output_pad.py), 0402 parts
+    type: pi
+    atten_db: 6
+    r_shunt: 150 Ohm          # E96 (exact 150.48)
+    r_series: 37.4 Ohm        # E96 (exact 37.35)
+  round_resistors: E96        # isolation resistors = the 1 % parts fitted
+  physical_from: ../wilkinson-1x4-0p8-6g-meander   # reuse its optimized values
+
+substrate:
+  name: RO4350B_20mil
+  h: 0.508 mm
+  er: 3.66
+  tand: 0.0037
+  t: 35 um
+  cond: 5.8e7
+
+sweep: {start: 0.1 GHz, stop: 8 GHz, step: 10 MHz}
+
+acceptance:
+  band: [0.8 GHz, 6 GHz]
+  criteria:
+    - {expr: dB(S11), max: -15, label: input match}
+    - {expr: dB(S22), max: -15, label: output match}
+    - {expr: dB(S33), max: -15, label: output match}
+    - {expr: dB(S44), max: -15, label: output match}
+    - {expr: dB(S55), max: -15, label: output match}
+    - {expr: dB(S32), max: -15, label: isolation (same divider)}
+    - {expr: dB(S54), max: -15, label: isolation (same divider)}
+    - {expr: dB(S42), max: -15, label: isolation (across)}
+    - {expr: dB(S43), max: -15, label: isolation (across)}
+    - {expr: dB(S52), max: -15, label: isolation (across)}
+    - {expr: dB(S53), max: -15, label: isolation (across)}
+    - {expr: dB(S21), min: -13.0, max: -11.0, label: split + 6 dB pad}
+    - {expr: dB(S31), min: -13.0, max: -11.0, label: split + 6 dB pad}
+    - {expr: dB(S41), min: -13.0, max: -11.0, label: split + 6 dB pad}
+    - {expr: dB(S51), min: -13.0, max: -11.0, label: split + 6 dB pad}
+
+ladder: [ideal, physical, em]

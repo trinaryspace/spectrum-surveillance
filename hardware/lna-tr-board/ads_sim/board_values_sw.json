@@ -1,0 +1,18 @@
+{
+ "gs": {
+  "lj": 0.0025,
+  "nc": 0.0015,
+  "nt": 0.00065,
+  "ntx": 0.001,
+  "wn": 0.0003,
+  "lu": 0.0012,
+  "lt": 0.003
+ },
+ "sw": {
+  "rx_thru": "C:\\Users\\afpim\\Repos\\Spectrum_Surveillance_RF\\Wideband_LNA\\vendor\\switch\\RFSW6024_sparams\\RFSW6024_over_temp_deembed\\over_temp_deembed\\25C\\S2P(1-2)_sn(70)_path(RFC_to_RF1)_Vdd(5.5)_Vc(5.5)_Ven(0)_Temp(25C)_dmbd(y).s2p",
+  "tx_thru": "C:\\Users\\afpim\\Repos\\Spectrum_Surveillance_RF\\Wideband_LNA\\vendor\\switch\\RFSW6024_sparams\\RFSW6024_over_temp_deembed\\over_temp_deembed\\25C\\S2P(1-2)_sn(70)_path(RFC_to_RF2)_Vdd(5.5)_Vc(0)_Ven(0)_Temp(25C)_dmbd(y).s2p",
+  "tx_leak_c": "C:\\Users\\afpim\\Repos\\Spectrum_Surveillance_RF\\Wideband_LNA\\vendor\\switch\\RFSW6024_sparams\\RFSW6024_over_temp_deembed\\over_temp_deembed\\25C\\S2P(1-2)_sn(70)_path(RFC_to_RF1)_Vdd(5.5)_Vc(0)_Ven(0)_Temp(25C)_dmbd(y).s2p",
+  "tx_leak_t": "C:\\Users\\afpim\\Repos\\Spectrum_Surveillance_RF\\Wideband_LNA\\vendor\\switch\\RFSW6024_sparams\\RFSW6024_over_temp_deembed\\over_temp_deembed\\25C\\S2P(1-2)_sn(70)_path(RF2_to_RF1)_Vdd(5.5)_Vc(0)_Ven(0)_Temp(25C)_dmbd(y).s2p",
+  "rx_leak_t": "C:\\Users\\afpim\\Repos\\Spectrum_Surveillance_RF\\Wideband_LNA\\vendor\\switch\\RFSW6024_sparams\\RFSW6024_over_temp_deembed\\over_temp_deembed\\25C\\S2P(1-2)_sn(70)_path(RF2_to_RF1)_Vdd(5.5)_Vc(5.5)_Ven(0)_Temp(25C)_dmbd(y).s2p"
+ }
+}

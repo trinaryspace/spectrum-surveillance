@@ -1,0 +1,36 @@
+# Builds
+build*/
+!**/build_*.py
+*.elf
+*.bin
+sdkconfig.old
+
+# West workspace (firmware/west.yml pulls these into the repo root)
+/.west/
+/esp-sdr-zephyr/
+/modules/
+/bootloader/
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+*.egg-info/
+
+# KiCad local state
+*.lck
+~*
+*-backups/
+.history/
+fp-info-cache
+_autosave-*
+
+# Recordings stay local
+/data/*
+!/data/README.md
+
+# OS / editors
+desktop.ini
+Thumbs.db
+.vscode/
+.idea/

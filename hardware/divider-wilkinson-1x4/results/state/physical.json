@@ -1,0 +1,385 @@
+{
+  "stage": "physical",
+  "written_at": "2026-11-11T18:08:47",
+  "spec_hash": "62f2626f76c66f3c",
+  "criteria_pass": true,
+  "physics_pass": true,
+  "verdicts": [
+    {
+      "name": "dB(S11) [input match]",
+      "passed": true,
+      "detail": "max  -17.74 dB @ 6.000 GHz (limit -15.00)"
+    },
+    {
+      "name": "dB(S22) [output match]",
+      "passed": true,
+      "detail": "max  -28.43 dB @ 6.000 GHz (limit -15.00)"
+    },
+    {
+      "name": "dB(S33) [output match]",
+      "passed": true,
+      "detail": "max  -28.43 dB @ 6.000 GHz (limit -15.00)"
+    },
+    {
+      "name": "dB(S44) [output match]",
+      "passed": true,
+      "detail": "max  -28.43 dB @ 6.000 GHz (limit -15.00)"
+    },
+    {
+      "name": "dB(S55) [output match]",
+      "passed": true,
+      "detail": "max  -28.43 dB @ 6.000 GHz (limit -15.00)"
+    },
+    {
+      "name": "dB(S32) [isolation (same divider)]",
+      "passed": true,
+      "detail": "max  -28.89 dB @ 3.710 GHz (limit -15.00)"
+    },
+    {
+      "name": "dB(S54) [isolation (same divider)]",
+      "passed": true,
+      "detail": "max  -28.89 dB @ 3.710 GHz (limit -15.00)"
+    },
+    {
+      "name": "dB(S42) [isolation (across)]",
+      "passed": true,
+      "detail": "max  -33.79 dB @ 0.800 GHz (limit -15.00)"
+    },
+    {
+      "name": "dB(S43) [isolation (across)]",
+      "passed": true,
+      "detail": "max  -33.79 dB @ 0.800 GHz (limit -15.00)"
+    },
+    {
+      "name": "dB(S52) [isolation (across)]",
+      "passed": true,
+      "detail": "max  -33.79 dB @ 0.800 GHz (limit -15.00)"
+    },
+    {
+      "name": "dB(S53) [isolation (across)]",
+      "passed": true,
+      "detail": "max  -33.79 dB @ 0.800 GHz (limit -15.00)"
+    },
+    {
+      "name": "dB(S21) [split + 6 dB pad]",
+      "passed": true,
+      "detail": "max  -12.17 dB @ 0.880 GHz (limit -11.00); min  -12.65 dB @ 6.000 GHz (limit -13.00)"
+    },
+    {
+      "name": "dB(S31) [split + 6 dB pad]",
+      "passed": true,
+      "detail": "max  -12.17 dB @ 0.880 GHz (limit -11.00); min  -12.65 dB @ 6.000 GHz (limit -13.00)"
+    },
+    {
+      "name": "dB(S41) [split + 6 dB pad]",
+      "passed": true,
+      "detail": "max  -12.17 dB @ 0.880 GHz (limit -11.00); min  -12.65 dB @ 6.000 GHz (limit -13.00)"
+    },
+    {
+      "name": "dB(S51) [split + 6 dB pad]",
+      "passed": true,
+      "detail": "max  -12.17 dB @ 0.880 GHz (limit -11.00); min  -12.65 dB @ 6.000 GHz (limit -13.00)"
+    },
+    {
+      "name": "passive (max sigma(S) <= 1)",
+      "passed": true,
+      "detail": "max sigma = 0.809374"
+    },
+    {
+      "name": "reciprocal (S = S^T)",
+      "passed": true,
+      "detail": "max |S-S^T| = 2.86e-15"
+    },
+    {
+      "name": "schematic topology == circuit",
+      "passed": true,
+      "detail": "identical"
+    },
+    {
+      "name": "schematic netlist == compiler netlist",
+      "passed": true,
+      "detail": "max |dS| = 0.00e+00"
+    }
+  ],
+  "touchstone": "C:\\Users\\afpim\\Repos\\ads-designs\\ads-workspaces\\wilkinson-1x4-0p8-6g-meander-ufl-pad6\\results\\physical\\wilkinson-1x4-0p8-6g-meander-ufl-pad6_physical.s5p",
+  "plot": "C:\\Users\\afpim\\Repos\\ads-designs\\ads-workspaces\\wilkinson-1x4-0p8-6g-meander-ufl-pad6\\results\\physical\\wilkinson-1x4-0p8-6g-meander-ufl-pad6_physical.png",
+  "variables": {
+    "W0": 1.074929988644515,
+    "S": 0.5,
+    "sp": 1.524,
+    "Lf": 5.0,
+    "Lo": 3.0,
+    "dWl1": 0.0,
+    "Llk1": 1.987766689323579,
+    "pitch1": 20.0,
+    "pitch2": 10.0,
+    "AW1": 0.3172445329003503,
+    "AD1": 3.3816396948743868,
+    "AR1": 124.0,
+    "AW2": 0.46846398068307404,
+    "AD2": 4.566787452608098,
+    "AR2": 267.0,
+    "AW3": 0.6525380206531924,
+    "AD3": 4.84853585040782,
+    "AR3": 536.0,
+    "AW4": 0.9297130924420733,
+    "AD4": 5.1426952645407145,
+    "AR4": 274.0,
+    "Wl1": "AW4+S-0.15-dWl1",
+    "Aea0": "(sp+AW1)/2",
+    "Aea1": "(sp+(AW1+AW2)/2)/2",
+    "Aea2": "(sp+(AW2+AW3)/2)/2",
+    "Aea3": "(sp+(AW3+AW4)/2)/2",
+    "Aea4": "(sp+(AW4+Wl1)/2)/2",
+    "ALin1": "Aea0-AW1/2",
+    "ALout1": "Aea1-AW1/2",
+    "ALleg1": "AD1-AW1",
+    "ALin2": "Aea1-AW2/2",
+    "ALout2": "Aea2-AW2/2",
+    "ALleg2": "AD2-AW2",
+    "ALin3": "Aea2-AW3/2",
+    "ALout3": "Aea3-AW3/2",
+    "ALleg3": "AD3-AW3",
+    "ALin4": "Aea3-AW4/2",
+    "ALout4": "Aea4-AW4/2",
+    "ALleg4": "AD4-AW4",
+    "ALs": "Aea4-Wl1/2",
+    "ALy": "pitch1/2-(S/2+AW4/2)-Wl1",
+    "BW1": 0.5187557687595179,
+    "BD1": 4.349554606816153,
+    "BR1": 133.0,
+    "BW2": 0.6644204005228823,
+    "BD2": 3.9145940907095818,
+    "BR2": 205.0,
+    "BW3": 0.8080400205161792,
+    "BD3": 4.148054766033144,
+    "BR3": 267.0,
+    "BW4": 0.944241037128926,
+    "BD4": 4.165657413234399,
+    "BR4": 232.0,
+    "Bea0": "(sp+BW1)/2",
+    "Bea1": "(sp+(BW1+BW2)/2)/2",
+    "Bea2": "(sp+(BW2+BW3)/2)/2",
+    "Bea3": "(sp+(BW3+BW4)/2)/2",
+    "Bea4": "(sp+(BW4+W0)/2)/2",
+    "BLin1": "Bea0-BW1/2",
+    "BLout1": "Bea1-BW1/2",
+    "BLleg1": "BD1-BW1",
+    "BLin2": "Bea1-BW2/2",
+    "BLout2": "Bea2-BW2/2",
+    "BLleg2": "BD2-BW2",
+    "BLin3": "Bea2-BW3/2",
+    "BLout3": "Bea3-BW3/2",
+    "BLleg3": "BD3-BW3",
+    "BLin4": "Bea3-BW4/2",
+    "BLout4": "Bea4-BW4/2",
+    "BLleg4": "BD4-BW4",
+    "BLs": "Bea4-W0/2",
+    "BLy": "pitch2/2-(S/2+BW4/2)-W0",
+    "Rpsh": 150.0,
+    "Rpse": 37.4
+  },
+  "units": {
+    "W0": "mm",
+    "S": "mm",
+    "sp": "mm",
+    "Lf": "mm",
+    "Lo": "mm",
+    "dWl1": "mm",
+    "Llk1": "mm",
+    "pitch1": "mm",
+    "pitch2": "mm",
+    "AW1": "mm",
+    "AD1": "mm",
+    "AR1": "Ohm",
+    "AW2": "mm",
+    "AD2": "mm",
+    "AR2": "Ohm",
+    "AW3": "mm",
+    "AD3": "mm",
+    "AR3": "Ohm",
+    "AW4": "mm",
+    "AD4": "mm",
+    "AR4": "Ohm",
+    "Wl1": "mm",
+    "Aea0": "mm",
+    "Aea1": "mm",
+    "Aea2": "mm",
+    "Aea3": "mm",
+    "Aea4": "mm",
+    "ALin1": "mm",
+    "ALout1": "mm",
+    "ALleg1": "mm",
+    "ALin2": "mm",
+    "ALout2": "mm",
+    "ALleg2": "mm",
+    "ALin3": "mm",
+    "ALout3": "mm",
+    "ALleg3": "mm",
+    "ALin4": "mm",
+    "ALout4": "mm",
+    "ALleg4": "mm",
+    "ALs": "mm",
+    "ALy": "mm",
+    "BW1": "mm",
+    "BD1": "mm",
+    "BR1": "Ohm",
+    "BW2": "mm",
+    "BD2": "mm",
+    "BR2": "Ohm",
+    "BW3": "mm",
+    "BD3": "mm",
+    "BR3": "Ohm",
+    "BW4": "mm",
+    "BD4": "mm",
+    "BR4": "Ohm",
+    "Bea0": "mm",
+    "Bea1": "mm",
+    "Bea2": "mm",
+    "Bea3": "mm",
+    "Bea4": "mm",
+    "BLin1": "mm",
+    "BLout1": "mm",
+    "BLleg1": "mm",
+    "BLin2": "mm",
+    "BLout2": "mm",
+    "BLleg2": "mm",
+    "BLin3": "mm",
+    "BLout3": "mm",
+    "BLleg3": "mm",
+    "BLin4": "mm",
+    "BLout4": "mm",
+    "BLleg4": "mm",
+    "BLs": "mm",
+    "BLy": "mm",
+    "Rpsh": "Ohm",
+    "Rpse": "Ohm"
+  },
+  "seed": {
+    "levels": [
+      {
+        "W": [
+          0.337531416041481,
+          0.4561760398194773,
+          0.6392999399222102,
+          0.9119007556205909
+        ],
+        "D": [
+          5.014280595639571,
+          4.828443123255093,
+          4.550940524759058,
+          4.163064678786516
+        ],
+        "R": [
+          124.2353268153445,
+          268.408004733075,
+          537.0916701691208,
+          272.1381583687573
+        ]
+      },
+      {
+        "W": [
+          0.4708614526212095,
+          0.6385968609167377,
+          0.7862182518693169,
+          0.928333387014376
+        ],
+        "D": [
+          4.79264126278013,
+          4.5656525208599845,
+          4.356409899272378,
+          4.163795204536819
+        ],
+        "R": [
+          132.10686141348833,
+          203.7480968113959,
+          266.0727105942535,
+          228.96122704943755
+        ]
+      }
+    ],
+    "W0": 1.074929988644515,
+    "dWl": [
+      0.0
+    ],
+    "Llk": [
+      1.914352275603381
+    ]
+  },
+  "optimizer": {
+    "type": "HaldMadson",
+    "margin_db": 1.0,
+    "passes": [
+      {
+        "pass": 1,
+        "": 0.0,
+        "InitialEF": 3.847642898579867,
+        "FinalEF": -0.3756437117211142,
+        "NumIters": 2.0,
+        "NumFunEvals": 80.0,
+        "wall_s": 4167.600761890411
+      }
+    ]
+  },
+  "final": {
+    "levels": [
+      {
+        "W": [
+          0.3172445329003503,
+          0.46846398068307404,
+          0.6525380206531924,
+          0.9297130924420733
+        ],
+        "D": [
+          3.3816396948743868,
+          4.566787452608098,
+          4.84853585040782,
+          5.1426952645407145
+        ],
+        "R": [
+          124.0,
+          267.0,
+          536.0,
+          274.0
+        ]
+      },
+      {
+        "W": [
+          0.5187557687595179,
+          0.6644204005228823,
+          0.8080400205161792,
+          0.944241037128926
+        ],
+        "D": [
+          4.349554606816153,
+          3.9145940907095818,
+          4.148054766033144,
+          4.165657413234399
+        ],
+        "R": [
+          133.0,
+          205.0,
+          267.0,
+          232.0
+        ]
+      }
+    ],
+    "W0": 1.074929988644515,
+    "dWl": [
+      0.0
+    ],
+    "Llk": [
+      1.987766689323579
+    ]
+  },
+  "layout_style": "meander tree",
+  "footprint_mm": {
+    "x_mm": 52.21,
+    "y_mm": 34.87,
+    "area_mm2": 1820.7
+  },
+  "ads_workspace": "C:\\Users\\afpim\\Repos\\ads-designs\\ads-workspaces\\wilkinson-1x4-0p8-6g-meander-ufl-pad6\\ads\\wilkinson_1x4_0p8_6g_meander_ufl_pad6_wrk",
+  "schematic": "wilkinson_1x4_0p8_6g_meander_ufl_pad6_lib:wilkinson_physical:schematic",
+  "layout": "wilkinson_1x4_0p8_6g_meander_ufl_pad6_lib:wilkinson_layout:layout",
+  "sim_wall_s": 2.243927478790283
+}

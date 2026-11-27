@@ -1,0 +1,362 @@
+; Top Design: "wilkinson_1x4_0p8_6g_meander_ufl_pad6_lib:wilkinson_physical:schematic"
+; Netlisted using Hierarchy Policy: "Standard"
+
+Options ResourceUsage=yes UseNutmegFormat=no EnableOptim=no TopDesignName="wilkinson_1x4_0p8_6g_meander_ufl_pad6_lib:wilkinson_physical:schematic" DcopOutputNodeVoltages=yes DcopOutputPinCurrents=yes DcopOutputAllSweepPoints=no DcopOutputDcopType=0
+
+W0=1.07492998864
+S=0.5
+sp=1.524
+Lf=5
+Lo=3
+dWl1=0
+Llk1=1.98776668932
+pitch1=20
+pitch2=10
+AW1=0.3172445329
+AD1=3.38163969487
+AR1=124
+AW2=0.468463980683
+AD2=4.56678745261
+AR2=267
+AW3=0.652538020653
+AD3=4.84853585041
+AR3=536
+AW4=0.929713092442
+AD4=5.14269526454
+AR4=274
+Wl1=AW4+S-0.15-dWl1
+Aea0=(sp+AW1)/2
+Aea1=(sp+(AW1+AW2)/2)/2
+Aea2=(sp+(AW2+AW3)/2)/2
+Aea3=(sp+(AW3+AW4)/2)/2
+Aea4=(sp+(AW4+Wl1)/2)/2
+ALin1=Aea0-AW1/2
+ALout1=Aea1-AW1/2
+ALleg1=AD1-AW1
+ALin2=Aea1-AW2/2
+ALout2=Aea2-AW2/2
+ALleg2=AD2-AW2
+ALin3=Aea2-AW3/2
+ALout3=Aea3-AW3/2
+ALleg3=AD3-AW3
+ALin4=Aea3-AW4/2
+ALout4=Aea4-AW4/2
+ALleg4=AD4-AW4
+ALs=Aea4-Wl1/2
+ALy=pitch1/2-(S/2+AW4/2)-Wl1
+BW1=0.51875576876
+BD1=4.34955460682
+BR1=133
+BW2=0.664420400523
+BD2=3.91459409071
+BR2=205
+BW3=0.808040020516
+BD3=4.14805476603
+BR3=267
+BW4=0.944241037129
+BD4=4.16565741323
+BR4=232
+Bea0=(sp+BW1)/2
+Bea1=(sp+(BW1+BW2)/2)/2
+Bea2=(sp+(BW2+BW3)/2)/2
+Bea3=(sp+(BW3+BW4)/2)/2
+Bea4=(sp+(BW4+W0)/2)/2
+BLin1=Bea0-BW1/2
+BLout1=Bea1-BW1/2
+BLleg1=BD1-BW1
+BLin2=Bea1-BW2/2
+BLout2=Bea2-BW2/2
+BLleg2=BD2-BW2
+BLin3=Bea2-BW3/2
+BLout3=Bea3-BW3/2
+BLleg3=BD3-BW3
+BLin4=Bea3-BW4/2
+BLout4=Bea4-BW4/2
+BLleg4=BD4-BW4
+BLs=Bea4-W0/2
+BLy=pitch2/2-(S/2+BW4/2)-W0
+Rpsh=150
+Rpse=37.4
+model MSub1 MSUB H=0.508 mm Er=3.66 Mur=1 Cond=5.8e+07 Hu=1e33 mm T=35 um TanD=0.0037 Rough=0 mm DielectricLossModel=1 FreqForEpsrTanD=1.0 GHz LowFreqForTanD=1.0 kHz HighFreqForTanD=1.0 THz RoughnessModel=2 
+Port:Term1  p1 0 Num=1 Z=50 Noise=yes 
+Port:Term2  pd2o 0 Num=2 Z=50 Noise=yes 
+Port:Term3  pd3o 0 Num=3 Z=50 Noise=yes 
+Port:Term4  pd4o 0 Num=4 Z=50 Noise=yes 
+Port:Term5  pd5o 0 Num=5 Z=50 Noise=yes 
+MLIN2:A_TLfeed  p1 A_J0 Subst="MSub1" W=W0 mm L=Lf mm Wall1=1.0E+30 mil Wall2=1.0E+30 mil Mod=1 
+MCLIN:A_CLin1  A_J0 A_J0 A_b1i A_a1i Subst="MSub1" W=AW1 mm S=S mm L=ALin1 mm 
+MBEND3:A_B1a1  A_a1i A_a1u0 Subst="MSub1" W=AW1 mm 
+MCLIN:A_CLega1  A_a1u0 A_a1d1 A_a1d0 A_a1u1 Subst="MSub1" W=AW1 mm S=sp mm L=ALleg1 mm 
+MBEND3:A_B2a1  A_a1u1 A_a1t0 Subst="MSub1" W=AW1 mm 
+MLIN2:A_TLbra1  A_a1t0 A_a1t1 Subst="MSub1" W=AW1 mm L=sp mm Wall1=1.0E+30 mil Wall2=1.0E+30 mil Mod=1 
+MBEND3:A_B3a1  A_a1t1 A_a1d0 Subst="MSub1" W=AW1 mm 
+MBEND3:A_B4a1  A_a1d1 A_a1o Subst="MSub1" W=AW1 mm 
+MBEND3:A_B1b1  A_b1i A_b1u0 Subst="MSub1" W=AW1 mm 
+MCLIN:A_CLegb1  A_b1u0 A_b1d1 A_b1d0 A_b1u1 Subst="MSub1" W=AW1 mm S=sp mm L=ALleg1 mm 
+MBEND3:A_B2b1  A_b1u1 A_b1t0 Subst="MSub1" W=AW1 mm 
+MLIN2:A_TLbrb1  A_b1t0 A_b1t1 Subst="MSub1" W=AW1 mm L=sp mm Wall1=1.0E+30 mil Wall2=1.0E+30 mil Mod=1 
+MBEND3:A_B3b1  A_b1t1 A_b1d0 Subst="MSub1" W=AW1 mm 
+MBEND3:A_B4b1  A_b1d1 A_b1o Subst="MSub1" W=AW1 mm 
+MCLIN:A_CLout1  A_a1o A_b1o A_b1 A_a1 Subst="MSub1" W=AW1 mm S=S mm L=ALout1 mm 
+R:A_Riso1  A_a1 A_b1 R=AR1 Noise=yes 
+MSTEP:A_Stepa1  A_a1 A_a1s Subst="MSub1" W1=AW1 mm W2=AW2 mm 
+MSTEP:A_Stepb1  A_b1 A_b1s Subst="MSub1" W1=AW1 mm W2=AW2 mm 
+MCLIN:A_CLin2  A_a1s A_b1s A_b2i A_a2i Subst="MSub1" W=AW2 mm S=S mm L=ALin2 mm 
+MBEND3:A_B1a2  A_a2i A_a2u0 Subst="MSub1" W=AW2 mm 
+MCLIN:A_CLega2  A_a2u0 A_a2d1 A_a2d0 A_a2u1 Subst="MSub1" W=AW2 mm S=sp mm L=ALleg2 mm 
+MBEND3:A_B2a2  A_a2u1 A_a2t0 Subst="MSub1" W=AW2 mm 
+MLIN2:A_TLbra2  A_a2t0 A_a2t1 Subst="MSub1" W=AW2 mm L=sp mm Wall1=1.0E+30 mil Wall2=1.0E+30 mil Mod=1 
+MBEND3:A_B3a2  A_a2t1 A_a2d0 Subst="MSub1" W=AW2 mm 
+MBEND3:A_B4a2  A_a2d1 A_a2o Subst="MSub1" W=AW2 mm 
+MBEND3:A_B1b2  A_b2i A_b2u0 Subst="MSub1" W=AW2 mm 
+MCLIN:A_CLegb2  A_b2u0 A_b2d1 A_b2d0 A_b2u1 Subst="MSub1" W=AW2 mm S=sp mm L=ALleg2 mm 
+MBEND3:A_B2b2  A_b2u1 A_b2t0 Subst="MSub1" W=AW2 mm 
+MLIN2:A_TLbrb2  A_b2t0 A_b2t1 Subst="MSub1" W=AW2 mm L=sp mm Wall1=1.0E+30 mil Wall2=1.0E+30 mil Mod=1 
+MBEND3:A_B3b2  A_b2t1 A_b2d0 Subst="MSub1" W=AW2 mm 
+MBEND3:A_B4b2  A_b2d1 A_b2o Subst="MSub1" W=AW2 mm 
+MCLIN:A_CLout2  A_a2o A_b2o A_b2 A_a2 Subst="MSub1" W=AW2 mm S=S mm L=ALout2 mm 
+R:A_Riso2  A_a2 A_b2 R=AR2 Noise=yes 
+MSTEP:A_Stepa2  A_a2 A_a2s Subst="MSub1" W1=AW2 mm W2=AW3 mm 
+MSTEP:A_Stepb2  A_b2 A_b2s Subst="MSub1" W1=AW2 mm W2=AW3 mm 
+MCLIN:A_CLin3  A_a2s A_b2s A_b3i A_a3i Subst="MSub1" W=AW3 mm S=S mm L=ALin3 mm 
+MBEND3:A_B1a3  A_a3i A_a3u0 Subst="MSub1" W=AW3 mm 
+MCLIN:A_CLega3  A_a3u0 A_a3d1 A_a3d0 A_a3u1 Subst="MSub1" W=AW3 mm S=sp mm L=ALleg3 mm 
+MBEND3:A_B2a3  A_a3u1 A_a3t0 Subst="MSub1" W=AW3 mm 
+MLIN2:A_TLbra3  A_a3t0 A_a3t1 Subst="MSub1" W=AW3 mm L=sp mm Wall1=1.0E+30 mil Wall2=1.0E+30 mil Mod=1 
+MBEND3:A_B3a3  A_a3t1 A_a3d0 Subst="MSub1" W=AW3 mm 
+MBEND3:A_B4a3  A_a3d1 A_a3o Subst="MSub1" W=AW3 mm 
+MBEND3:A_B1b3  A_b3i A_b3u0 Subst="MSub1" W=AW3 mm 
+MCLIN:A_CLegb3  A_b3u0 A_b3d1 A_b3d0 A_b3u1 Subst="MSub1" W=AW3 mm S=sp mm L=ALleg3 mm 
+MBEND3:A_B2b3  A_b3u1 A_b3t0 Subst="MSub1" W=AW3 mm 
+MLIN2:A_TLbrb3  A_b3t0 A_b3t1 Subst="MSub1" W=AW3 mm L=sp mm Wall1=1.0E+30 mil Wall2=1.0E+30 mil Mod=1 
+MBEND3:A_B3b3  A_b3t1 A_b3d0 Subst="MSub1" W=AW3 mm 
+MBEND3:A_B4b3  A_b3d1 A_b3o Subst="MSub1" W=AW3 mm 
+MCLIN:A_CLout3  A_a3o A_b3o A_b3 A_a3 Subst="MSub1" W=AW3 mm S=S mm L=ALout3 mm 
+R:A_Riso3  A_a3 A_b3 R=AR3 Noise=yes 
+MSTEP:A_Stepa3  A_a3 A_a3s Subst="MSub1" W1=AW3 mm W2=AW4 mm 
+MSTEP:A_Stepb3  A_b3 A_b3s Subst="MSub1" W1=AW3 mm W2=AW4 mm 
+MCLIN:A_CLin4  A_a3s A_b3s A_b4i A_a4i Subst="MSub1" W=AW4 mm S=S mm L=ALin4 mm 
+MBEND3:A_B1a4  A_a4i A_a4u0 Subst="MSub1" W=AW4 mm 
+MCLIN:A_CLega4  A_a4u0 A_a4d1 A_a4d0 A_a4u1 Subst="MSub1" W=AW4 mm S=sp mm L=ALleg4 mm 
+MBEND3:A_B2a4  A_a4u1 A_a4t0 Subst="MSub1" W=AW4 mm 
+MLIN2:A_TLbra4  A_a4t0 A_a4t1 Subst="MSub1" W=AW4 mm L=sp mm Wall1=1.0E+30 mil Wall2=1.0E+30 mil Mod=1 
+MBEND3:A_B3a4  A_a4t1 A_a4d0 Subst="MSub1" W=AW4 mm 
+MBEND3:A_B4a4  A_a4d1 A_a4o Subst="MSub1" W=AW4 mm 
+MBEND3:A_B1b4  A_b4i A_b4u0 Subst="MSub1" W=AW4 mm 
+MCLIN:A_CLegb4  A_b4u0 A_b4d1 A_b4d0 A_b4u1 Subst="MSub1" W=AW4 mm S=sp mm L=ALleg4 mm 
+MBEND3:A_B2b4  A_b4u1 A_b4t0 Subst="MSub1" W=AW4 mm 
+MLIN2:A_TLbrb4  A_b4t0 A_b4t1 Subst="MSub1" W=AW4 mm L=sp mm Wall1=1.0E+30 mil Wall2=1.0E+30 mil Mod=1 
+MBEND3:A_B3b4  A_b4t1 A_b4d0 Subst="MSub1" W=AW4 mm 
+MBEND3:A_B4b4  A_b4d1 A_b4o Subst="MSub1" W=AW4 mm 
+MCLIN:A_CLout4  A_a4o A_b4o A_b4 A_a4 Subst="MSub1" W=AW4 mm S=S mm L=ALout4 mm 
+R:A_Riso4  A_a4 A_b4 R=AR4 Noise=yes 
+MSTEP:A_Stepa4  A_a4 A_a4s Subst="MSub1" W1=AW4 mm W2=Wl1 mm 
+MSTEP:A_Stepb4  A_b4 A_b4s Subst="MSub1" W1=AW4 mm W2=Wl1 mm 
+MLIN2:A_TLsa  A_a4s A_af1 Subst="MSub1" W=Wl1 mm L=ALs mm Wall1=1.0E+30 mil Wall2=1.0E+30 mil Mod=1 
+MBEND3:A_Bf1a  A_af1 A_af2 Subst="MSub1" W=Wl1 mm 
+MLIN2:A_TLya  A_af2 A_af3 Subst="MSub1" W=Wl1 mm L=ALy mm Wall1=1.0E+30 mil Wall2=1.0E+30 mil Mod=1 
+MBEND3:A_Bf2a  A_af3 A_af4 Subst="MSub1" W=Wl1 mm 
+MLIN2:A_TLoa  A_af4 ma Subst="MSub1" W=Wl1 mm L=Llk1 mm Wall1=1.0E+30 mil Wall2=1.0E+30 mil Mod=1 
+MLIN2:A_TLsb  A_b4s A_bf1 Subst="MSub1" W=Wl1 mm L=ALs mm Wall1=1.0E+30 mil Wall2=1.0E+30 mil Mod=1 
+MBEND3:A_Bf1b  A_bf1 A_bf2 Subst="MSub1" W=Wl1 mm 
+MLIN2:A_TLyb  A_bf2 A_bf3 Subst="MSub1" W=Wl1 mm L=ALy mm Wall1=1.0E+30 mil Wall2=1.0E+30 mil Mod=1 
+MBEND3:A_Bf2b  A_bf3 A_bf4 Subst="MSub1" W=Wl1 mm 
+MLIN2:A_TLob  A_bf4 mb Subst="MSub1" W=Wl1 mm L=Llk1 mm Wall1=1.0E+30 mil Wall2=1.0E+30 mil Mod=1 
+MCLIN:Ba_CLin1  ma ma Ba_b1i Ba_a1i Subst="MSub1" W=BW1 mm S=S mm L=BLin1 mm 
+MBEND3:Ba_B1a1  Ba_a1i Ba_a1u0 Subst="MSub1" W=BW1 mm 
+MCLIN:Ba_CLega1  Ba_a1u0 Ba_a1d1 Ba_a1d0 Ba_a1u1 Subst="MSub1" W=BW1 mm S=sp mm L=BLleg1 mm 
+MBEND3:Ba_B2a1  Ba_a1u1 Ba_a1t0 Subst="MSub1" W=BW1 mm 
+MLIN2:Ba_TLbra1  Ba_a1t0 Ba_a1t1 Subst="MSub1" W=BW1 mm L=sp mm Wall1=1.0E+30 mil Wall2=1.0E+30 mil Mod=1 
+MBEND3:Ba_B3a1  Ba_a1t1 Ba_a1d0 Subst="MSub1" W=BW1 mm 
+MBEND3:Ba_B4a1  Ba_a1d1 Ba_a1o Subst="MSub1" W=BW1 mm 
+MBEND3:Ba_B1b1  Ba_b1i Ba_b1u0 Subst="MSub1" W=BW1 mm 
+MCLIN:Ba_CLegb1  Ba_b1u0 Ba_b1d1 Ba_b1d0 Ba_b1u1 Subst="MSub1" W=BW1 mm S=sp mm L=BLleg1 mm 
+MBEND3:Ba_B2b1  Ba_b1u1 Ba_b1t0 Subst="MSub1" W=BW1 mm 
+MLIN2:Ba_TLbrb1  Ba_b1t0 Ba_b1t1 Subst="MSub1" W=BW1 mm L=sp mm Wall1=1.0E+30 mil Wall2=1.0E+30 mil Mod=1 
+MBEND3:Ba_B3b1  Ba_b1t1 Ba_b1d0 Subst="MSub1" W=BW1 mm 
+MBEND3:Ba_B4b1  Ba_b1d1 Ba_b1o Subst="MSub1" W=BW1 mm 
+MCLIN:Ba_CLout1  Ba_a1o Ba_b1o Ba_b1 Ba_a1 Subst="MSub1" W=BW1 mm S=S mm L=BLout1 mm 
+R:Ba_Riso1  Ba_a1 Ba_b1 R=BR1 Noise=yes 
+MSTEP:Ba_Stepa1  Ba_a1 Ba_a1s Subst="MSub1" W1=BW1 mm W2=BW2 mm 
+MSTEP:Ba_Stepb1  Ba_b1 Ba_b1s Subst="MSub1" W1=BW1 mm W2=BW2 mm 
+MCLIN:Ba_CLin2  Ba_a1s Ba_b1s Ba_b2i Ba_a2i Subst="MSub1" W=BW2 mm S=S mm L=BLin2 mm 
+MBEND3:Ba_B1a2  Ba_a2i Ba_a2u0 Subst="MSub1" W=BW2 mm 
+MCLIN:Ba_CLega2  Ba_a2u0 Ba_a2d1 Ba_a2d0 Ba_a2u1 Subst="MSub1" W=BW2 mm S=sp mm L=BLleg2 mm 
+MBEND3:Ba_B2a2  Ba_a2u1 Ba_a2t0 Subst="MSub1" W=BW2 mm 
+MLIN2:Ba_TLbra2  Ba_a2t0 Ba_a2t1 Subst="MSub1" W=BW2 mm L=sp mm Wall1=1.0E+30 mil Wall2=1.0E+30 mil Mod=1 
+MBEND3:Ba_B3a2  Ba_a2t1 Ba_a2d0 Subst="MSub1" W=BW2 mm 
+MBEND3:Ba_B4a2  Ba_a2d1 Ba_a2o Subst="MSub1" W=BW2 mm 
+MBEND3:Ba_B1b2  Ba_b2i Ba_b2u0 Subst="MSub1" W=BW2 mm 
+MCLIN:Ba_CLegb2  Ba_b2u0 Ba_b2d1 Ba_b2d0 Ba_b2u1 Subst="MSub1" W=BW2 mm S=sp mm L=BLleg2 mm 
+MBEND3:Ba_B2b2  Ba_b2u1 Ba_b2t0 Subst="MSub1" W=BW2 mm 
+MLIN2:Ba_TLbrb2  Ba_b2t0 Ba_b2t1 Subst="MSub1" W=BW2 mm L=sp mm Wall1=1.0E+30 mil Wall2=1.0E+30 mil Mod=1 
+MBEND3:Ba_B3b2  Ba_b2t1 Ba_b2d0 Subst="MSub1" W=BW2 mm 
+MBEND3:Ba_B4b2  Ba_b2d1 Ba_b2o Subst="MSub1" W=BW2 mm 
+MCLIN:Ba_CLout2  Ba_a2o Ba_b2o Ba_b2 Ba_a2 Subst="MSub1" W=BW2 mm S=S mm L=BLout2 mm 
+R:Ba_Riso2  Ba_a2 Ba_b2 R=BR2 Noise=yes 
+MSTEP:Ba_Stepa2  Ba_a2 Ba_a2s Subst="MSub1" W1=BW2 mm W2=BW3 mm 
+MSTEP:Ba_Stepb2  Ba_b2 Ba_b2s Subst="MSub1" W1=BW2 mm W2=BW3 mm 
+MCLIN:Ba_CLin3  Ba_a2s Ba_b2s Ba_b3i Ba_a3i Subst="MSub1" W=BW3 mm S=S mm L=BLin3 mm 
+MBEND3:Ba_B1a3  Ba_a3i Ba_a3u0 Subst="MSub1" W=BW3 mm 
+MCLIN:Ba_CLega3  Ba_a3u0 Ba_a3d1 Ba_a3d0 Ba_a3u1 Subst="MSub1" W=BW3 mm S=sp mm L=BLleg3 mm 
+MBEND3:Ba_B2a3  Ba_a3u1 Ba_a3t0 Subst="MSub1" W=BW3 mm 
+MLIN2:Ba_TLbra3  Ba_a3t0 Ba_a3t1 Subst="MSub1" W=BW3 mm L=sp mm Wall1=1.0E+30 mil Wall2=1.0E+30 mil Mod=1 
+MBEND3:Ba_B3a3  Ba_a3t1 Ba_a3d0 Subst="MSub1" W=BW3 mm 
+MBEND3:Ba_B4a3  Ba_a3d1 Ba_a3o Subst="MSub1" W=BW3 mm 
+MBEND3:Ba_B1b3  Ba_b3i Ba_b3u0 Subst="MSub1" W=BW3 mm 
+MCLIN:Ba_CLegb3  Ba_b3u0 Ba_b3d1 Ba_b3d0 Ba_b3u1 Subst="MSub1" W=BW3 mm S=sp mm L=BLleg3 mm 
+MBEND3:Ba_B2b3  Ba_b3u1 Ba_b3t0 Subst="MSub1" W=BW3 mm 
+MLIN2:Ba_TLbrb3  Ba_b3t0 Ba_b3t1 Subst="MSub1" W=BW3 mm L=sp mm Wall1=1.0E+30 mil Wall2=1.0E+30 mil Mod=1 
+MBEND3:Ba_B3b3  Ba_b3t1 Ba_b3d0 Subst="MSub1" W=BW3 mm 
+MBEND3:Ba_B4b3  Ba_b3d1 Ba_b3o Subst="MSub1" W=BW3 mm 
+MCLIN:Ba_CLout3  Ba_a3o Ba_b3o Ba_b3 Ba_a3 Subst="MSub1" W=BW3 mm S=S mm L=BLout3 mm 
+R:Ba_Riso3  Ba_a3 Ba_b3 R=BR3 Noise=yes 
+MSTEP:Ba_Stepa3  Ba_a3 Ba_a3s Subst="MSub1" W1=BW3 mm W2=BW4 mm 
+MSTEP:Ba_Stepb3  Ba_b3 Ba_b3s Subst="MSub1" W1=BW3 mm W2=BW4 mm 
+MCLIN:Ba_CLin4  Ba_a3s Ba_b3s Ba_b4i Ba_a4i Subst="MSub1" W=BW4 mm S=S mm L=BLin4 mm 
+MBEND3:Ba_B1a4  Ba_a4i Ba_a4u0 Subst="MSub1" W=BW4 mm 
+MCLIN:Ba_CLega4  Ba_a4u0 Ba_a4d1 Ba_a4d0 Ba_a4u1 Subst="MSub1" W=BW4 mm S=sp mm L=BLleg4 mm 
+MBEND3:Ba_B2a4  Ba_a4u1 Ba_a4t0 Subst="MSub1" W=BW4 mm 
+MLIN2:Ba_TLbra4  Ba_a4t0 Ba_a4t1 Subst="MSub1" W=BW4 mm L=sp mm Wall1=1.0E+30 mil Wall2=1.0E+30 mil Mod=1 
+MBEND3:Ba_B3a4  Ba_a4t1 Ba_a4d0 Subst="MSub1" W=BW4 mm 
+MBEND3:Ba_B4a4  Ba_a4d1 Ba_a4o Subst="MSub1" W=BW4 mm 
+MBEND3:Ba_B1b4  Ba_b4i Ba_b4u0 Subst="MSub1" W=BW4 mm 
+MCLIN:Ba_CLegb4  Ba_b4u0 Ba_b4d1 Ba_b4d0 Ba_b4u1 Subst="MSub1" W=BW4 mm S=sp mm L=BLleg4 mm 
+MBEND3:Ba_B2b4  Ba_b4u1 Ba_b4t0 Subst="MSub1" W=BW4 mm 
+MLIN2:Ba_TLbrb4  Ba_b4t0 Ba_b4t1 Subst="MSub1" W=BW4 mm L=sp mm Wall1=1.0E+30 mil Wall2=1.0E+30 mil Mod=1 
+MBEND3:Ba_B3b4  Ba_b4t1 Ba_b4d0 Subst="MSub1" W=BW4 mm 
+MBEND3:Ba_B4b4  Ba_b4d1 Ba_b4o Subst="MSub1" W=BW4 mm 
+MCLIN:Ba_CLout4  Ba_a4o Ba_b4o Ba_b4 Ba_a4 Subst="MSub1" W=BW4 mm S=S mm L=BLout4 mm 
+R:Ba_Riso4  Ba_a4 Ba_b4 R=BR4 Noise=yes 
+MSTEP:Ba_Stepa4  Ba_a4 Ba_a4s Subst="MSub1" W1=BW4 mm W2=W0 mm 
+MSTEP:Ba_Stepb4  Ba_b4 Ba_b4s Subst="MSub1" W1=BW4 mm W2=W0 mm 
+MLIN2:Ba_TLsa  Ba_a4s Ba_af1 Subst="MSub1" W=W0 mm L=BLs mm Wall1=1.0E+30 mil Wall2=1.0E+30 mil Mod=1 
+MBEND3:Ba_Bf1a  Ba_af1 Ba_af2 Subst="MSub1" W=W0 mm 
+MLIN2:Ba_TLya  Ba_af2 Ba_af3 Subst="MSub1" W=W0 mm L=BLy mm Wall1=1.0E+30 mil Wall2=1.0E+30 mil Mod=1 
+MBEND3:Ba_Bf2a  Ba_af3 Ba_af4 Subst="MSub1" W=W0 mm 
+MLIN2:Ba_TLoa  Ba_af4 p2 Subst="MSub1" W=W0 mm L=Lo mm Wall1=1.0E+30 mil Wall2=1.0E+30 mil Mod=1 
+MLIN2:Ba_TLsb  Ba_b4s Ba_bf1 Subst="MSub1" W=W0 mm L=BLs mm Wall1=1.0E+30 mil Wall2=1.0E+30 mil Mod=1 
+MBEND3:Ba_Bf1b  Ba_bf1 Ba_bf2 Subst="MSub1" W=W0 mm 
+MLIN2:Ba_TLyb  Ba_bf2 Ba_bf3 Subst="MSub1" W=W0 mm L=BLy mm Wall1=1.0E+30 mil Wall2=1.0E+30 mil Mod=1 
+MBEND3:Ba_Bf2b  Ba_bf3 Ba_bf4 Subst="MSub1" W=W0 mm 
+MLIN2:Ba_TLob  Ba_bf4 p3 Subst="MSub1" W=W0 mm L=Lo mm Wall1=1.0E+30 mil Wall2=1.0E+30 mil Mod=1 
+MCLIN:Bb_CLin1  mb mb Bb_b1i Bb_a1i Subst="MSub1" W=BW1 mm S=S mm L=BLin1 mm 
+MBEND3:Bb_B1a1  Bb_a1i Bb_a1u0 Subst="MSub1" W=BW1 mm 
+MCLIN:Bb_CLega1  Bb_a1u0 Bb_a1d1 Bb_a1d0 Bb_a1u1 Subst="MSub1" W=BW1 mm S=sp mm L=BLleg1 mm 
+MBEND3:Bb_B2a1  Bb_a1u1 Bb_a1t0 Subst="MSub1" W=BW1 mm 
+MLIN2:Bb_TLbra1  Bb_a1t0 Bb_a1t1 Subst="MSub1" W=BW1 mm L=sp mm Wall1=1.0E+30 mil Wall2=1.0E+30 mil Mod=1 
+MBEND3:Bb_B3a1  Bb_a1t1 Bb_a1d0 Subst="MSub1" W=BW1 mm 
+MBEND3:Bb_B4a1  Bb_a1d1 Bb_a1o Subst="MSub1" W=BW1 mm 
+MBEND3:Bb_B1b1  Bb_b1i Bb_b1u0 Subst="MSub1" W=BW1 mm 
+MCLIN:Bb_CLegb1  Bb_b1u0 Bb_b1d1 Bb_b1d0 Bb_b1u1 Subst="MSub1" W=BW1 mm S=sp mm L=BLleg1 mm 
+MBEND3:Bb_B2b1  Bb_b1u1 Bb_b1t0 Subst="MSub1" W=BW1 mm 
+MLIN2:Bb_TLbrb1  Bb_b1t0 Bb_b1t1 Subst="MSub1" W=BW1 mm L=sp mm Wall1=1.0E+30 mil Wall2=1.0E+30 mil Mod=1 
+MBEND3:Bb_B3b1  Bb_b1t1 Bb_b1d0 Subst="MSub1" W=BW1 mm 
+MBEND3:Bb_B4b1  Bb_b1d1 Bb_b1o Subst="MSub1" W=BW1 mm 
+MCLIN:Bb_CLout1  Bb_a1o Bb_b1o Bb_b1 Bb_a1 Subst="MSub1" W=BW1 mm S=S mm L=BLout1 mm 
+R:Bb_Riso1  Bb_a1 Bb_b1 R=BR1 Noise=yes 
+MSTEP:Bb_Stepa1  Bb_a1 Bb_a1s Subst="MSub1" W1=BW1 mm W2=BW2 mm 
+MSTEP:Bb_Stepb1  Bb_b1 Bb_b1s Subst="MSub1" W1=BW1 mm W2=BW2 mm 
+MCLIN:Bb_CLin2  Bb_a1s Bb_b1s Bb_b2i Bb_a2i Subst="MSub1" W=BW2 mm S=S mm L=BLin2 mm 
+MBEND3:Bb_B1a2  Bb_a2i Bb_a2u0 Subst="MSub1" W=BW2 mm 
+MCLIN:Bb_CLega2  Bb_a2u0 Bb_a2d1 Bb_a2d0 Bb_a2u1 Subst="MSub1" W=BW2 mm S=sp mm L=BLleg2 mm 
+MBEND3:Bb_B2a2  Bb_a2u1 Bb_a2t0 Subst="MSub1" W=BW2 mm 
+MLIN2:Bb_TLbra2  Bb_a2t0 Bb_a2t1 Subst="MSub1" W=BW2 mm L=sp mm Wall1=1.0E+30 mil Wall2=1.0E+30 mil Mod=1 
+MBEND3:Bb_B3a2  Bb_a2t1 Bb_a2d0 Subst="MSub1" W=BW2 mm 
+MBEND3:Bb_B4a2  Bb_a2d1 Bb_a2o Subst="MSub1" W=BW2 mm 
+MBEND3:Bb_B1b2  Bb_b2i Bb_b2u0 Subst="MSub1" W=BW2 mm 
+MCLIN:Bb_CLegb2  Bb_b2u0 Bb_b2d1 Bb_b2d0 Bb_b2u1 Subst="MSub1" W=BW2 mm S=sp mm L=BLleg2 mm 
+MBEND3:Bb_B2b2  Bb_b2u1 Bb_b2t0 Subst="MSub1" W=BW2 mm 
+MLIN2:Bb_TLbrb2  Bb_b2t0 Bb_b2t1 Subst="MSub1" W=BW2 mm L=sp mm Wall1=1.0E+30 mil Wall2=1.0E+30 mil Mod=1 
+MBEND3:Bb_B3b2  Bb_b2t1 Bb_b2d0 Subst="MSub1" W=BW2 mm 
+MBEND3:Bb_B4b2  Bb_b2d1 Bb_b2o Subst="MSub1" W=BW2 mm 
+MCLIN:Bb_CLout2  Bb_a2o Bb_b2o Bb_b2 Bb_a2 Subst="MSub1" W=BW2 mm S=S mm L=BLout2 mm 
+R:Bb_Riso2  Bb_a2 Bb_b2 R=BR2 Noise=yes 
+MSTEP:Bb_Stepa2  Bb_a2 Bb_a2s Subst="MSub1" W1=BW2 mm W2=BW3 mm 
+MSTEP:Bb_Stepb2  Bb_b2 Bb_b2s Subst="MSub1" W1=BW2 mm W2=BW3 mm 
+MCLIN:Bb_CLin3  Bb_a2s Bb_b2s Bb_b3i Bb_a3i Subst="MSub1" W=BW3 mm S=S mm L=BLin3 mm 
+MBEND3:Bb_B1a3  Bb_a3i Bb_a3u0 Subst="MSub1" W=BW3 mm 
+MCLIN:Bb_CLega3  Bb_a3u0 Bb_a3d1 Bb_a3d0 Bb_a3u1 Subst="MSub1" W=BW3 mm S=sp mm L=BLleg3 mm 
+MBEND3:Bb_B2a3  Bb_a3u1 Bb_a3t0 Subst="MSub1" W=BW3 mm 
+MLIN2:Bb_TLbra3  Bb_a3t0 Bb_a3t1 Subst="MSub1" W=BW3 mm L=sp mm Wall1=1.0E+30 mil Wall2=1.0E+30 mil Mod=1 
+MBEND3:Bb_B3a3  Bb_a3t1 Bb_a3d0 Subst="MSub1" W=BW3 mm 
+MBEND3:Bb_B4a3  Bb_a3d1 Bb_a3o Subst="MSub1" W=BW3 mm 
+MBEND3:Bb_B1b3  Bb_b3i Bb_b3u0 Subst="MSub1" W=BW3 mm 
+MCLIN:Bb_CLegb3  Bb_b3u0 Bb_b3d1 Bb_b3d0 Bb_b3u1 Subst="MSub1" W=BW3 mm S=sp mm L=BLleg3 mm 
+MBEND3:Bb_B2b3  Bb_b3u1 Bb_b3t0 Subst="MSub1" W=BW3 mm 
+MLIN2:Bb_TLbrb3  Bb_b3t0 Bb_b3t1 Subst="MSub1" W=BW3 mm L=sp mm Wall1=1.0E+30 mil Wall2=1.0E+30 mil Mod=1 
+MBEND3:Bb_B3b3  Bb_b3t1 Bb_b3d0 Subst="MSub1" W=BW3 mm 
+MBEND3:Bb_B4b3  Bb_b3d1 Bb_b3o Subst="MSub1" W=BW3 mm 
+MCLIN:Bb_CLout3  Bb_a3o Bb_b3o Bb_b3 Bb_a3 Subst="MSub1" W=BW3 mm S=S mm L=BLout3 mm 
+R:Bb_Riso3  Bb_a3 Bb_b3 R=BR3 Noise=yes 
+MSTEP:Bb_Stepa3  Bb_a3 Bb_a3s Subst="MSub1" W1=BW3 mm W2=BW4 mm 
+MSTEP:Bb_Stepb3  Bb_b3 Bb_b3s Subst="MSub1" W1=BW3 mm W2=BW4 mm 
+MCLIN:Bb_CLin4  Bb_a3s Bb_b3s Bb_b4i Bb_a4i Subst="MSub1" W=BW4 mm S=S mm L=BLin4 mm 
+MBEND3:Bb_B1a4  Bb_a4i Bb_a4u0 Subst="MSub1" W=BW4 mm 
+MCLIN:Bb_CLega4  Bb_a4u0 Bb_a4d1 Bb_a4d0 Bb_a4u1 Subst="MSub1" W=BW4 mm S=sp mm L=BLleg4 mm 
+MBEND3:Bb_B2a4  Bb_a4u1 Bb_a4t0 Subst="MSub1" W=BW4 mm 
+MLIN2:Bb_TLbra4  Bb_a4t0 Bb_a4t1 Subst="MSub1" W=BW4 mm L=sp mm Wall1=1.0E+30 mil Wall2=1.0E+30 mil Mod=1 
+MBEND3:Bb_B3a4  Bb_a4t1 Bb_a4d0 Subst="MSub1" W=BW4 mm 
+MBEND3:Bb_B4a4  Bb_a4d1 Bb_a4o Subst="MSub1" W=BW4 mm 
+MBEND3:Bb_B1b4  Bb_b4i Bb_b4u0 Subst="MSub1" W=BW4 mm 
+MCLIN:Bb_CLegb4  Bb_b4u0 Bb_b4d1 Bb_b4d0 Bb_b4u1 Subst="MSub1" W=BW4 mm S=sp mm L=BLleg4 mm 
+MBEND3:Bb_B2b4  Bb_b4u1 Bb_b4t0 Subst="MSub1" W=BW4 mm 
+MLIN2:Bb_TLbrb4  Bb_b4t0 Bb_b4t1 Subst="MSub1" W=BW4 mm L=sp mm Wall1=1.0E+30 mil Wall2=1.0E+30 mil Mod=1 
+MBEND3:Bb_B3b4  Bb_b4t1 Bb_b4d0 Subst="MSub1" W=BW4 mm 
+MBEND3:Bb_B4b4  Bb_b4d1 Bb_b4o Subst="MSub1" W=BW4 mm 
+MCLIN:Bb_CLout4  Bb_a4o Bb_b4o Bb_b4 Bb_a4 Subst="MSub1" W=BW4 mm S=S mm L=BLout4 mm 
+R:Bb_Riso4  Bb_a4 Bb_b4 R=BR4 Noise=yes 
+MSTEP:Bb_Stepa4  Bb_a4 Bb_a4s Subst="MSub1" W1=BW4 mm W2=W0 mm 
+MSTEP:Bb_Stepb4  Bb_b4 Bb_b4s Subst="MSub1" W1=BW4 mm W2=W0 mm 
+MLIN2:Bb_TLsa  Bb_a4s Bb_af1 Subst="MSub1" W=W0 mm L=BLs mm Wall1=1.0E+30 mil Wall2=1.0E+30 mil Mod=1 
+MBEND3:Bb_Bf1a  Bb_af1 Bb_af2 Subst="MSub1" W=W0 mm 
+MLIN2:Bb_TLya  Bb_af2 Bb_af3 Subst="MSub1" W=W0 mm L=BLy mm Wall1=1.0E+30 mil Wall2=1.0E+30 mil Mod=1 
+MBEND3:Bb_Bf2a  Bb_af3 Bb_af4 Subst="MSub1" W=W0 mm 
+MLIN2:Bb_TLoa  Bb_af4 p4 Subst="MSub1" W=W0 mm L=Lo mm Wall1=1.0E+30 mil Wall2=1.0E+30 mil Mod=1 
+MLIN2:Bb_TLsb  Bb_b4s Bb_bf1 Subst="MSub1" W=W0 mm L=BLs mm Wall1=1.0E+30 mil Wall2=1.0E+30 mil Mod=1 
+MBEND3:Bb_Bf1b  Bb_bf1 Bb_bf2 Subst="MSub1" W=W0 mm 
+MLIN2:Bb_TLyb  Bb_bf2 Bb_bf3 Subst="MSub1" W=W0 mm L=BLy mm Wall1=1.0E+30 mil Wall2=1.0E+30 mil Mod=1 
+MBEND3:Bb_Bf2b  Bb_bf3 Bb_bf4 Subst="MSub1" W=W0 mm 
+MLIN2:Bb_TLob  Bb_bf4 p5 Subst="MSub1" W=W0 mm L=Lo mm Wall1=1.0E+30 mil Wall2=1.0E+30 mil Mod=1 
+MLIN2:PadTL2_1  p2 pd2s1 Subst="MSub1" W=W0 mm L=1.2 mm Wall1=1.0E+30 mil Wall2=1.0E+30 mil Mod=1 
+MLIN2:PadTL2_2  pd2s1 pd2g0 Subst="MSub1" W=W0 mm L=1.45 mm Wall1=1.0E+30 mil Wall2=1.0E+30 mil Mod=1 
+MLIN2:PadTL2_3  pd2g1 pd2s2 Subst="MSub1" W=W0 mm L=1.45 mm Wall1=1.0E+30 mil Wall2=1.0E+30 mil Mod=1 
+MLIN2:PadTL2_4  pd2s2 pd2o Subst="MSub1" W=W0 mm L=1.2 mm Wall1=1.0E+30 mil Wall2=1.0E+30 mil Mod=1 
+R:PadRsh2_1  pd2s1 0 R=Rpsh Noise=yes 
+R:PadRse2  pd2g0 pd2g1 R=Rpse Noise=yes 
+R:PadRsh2_2  pd2s2 0 R=Rpsh Noise=yes 
+MLIN2:PadTL3_1  p3 pd3s1 Subst="MSub1" W=W0 mm L=1.2 mm Wall1=1.0E+30 mil Wall2=1.0E+30 mil Mod=1 
+MLIN2:PadTL3_2  pd3s1 pd3g0 Subst="MSub1" W=W0 mm L=1.45 mm Wall1=1.0E+30 mil Wall2=1.0E+30 mil Mod=1 
+MLIN2:PadTL3_3  pd3g1 pd3s2 Subst="MSub1" W=W0 mm L=1.45 mm Wall1=1.0E+30 mil Wall2=1.0E+30 mil Mod=1 
+MLIN2:PadTL3_4  pd3s2 pd3o Subst="MSub1" W=W0 mm L=1.2 mm Wall1=1.0E+30 mil Wall2=1.0E+30 mil Mod=1 
+R:PadRsh3_1  pd3s1 0 R=Rpsh Noise=yes 
+R:PadRse3  pd3g0 pd3g1 R=Rpse Noise=yes 
+R:PadRsh3_2  pd3s2 0 R=Rpsh Noise=yes 
+MLIN2:PadTL4_1  p4 pd4s1 Subst="MSub1" W=W0 mm L=1.2 mm Wall1=1.0E+30 mil Wall2=1.0E+30 mil Mod=1 
+MLIN2:PadTL4_2  pd4s1 pd4g0 Subst="MSub1" W=W0 mm L=1.45 mm Wall1=1.0E+30 mil Wall2=1.0E+30 mil Mod=1 
+MLIN2:PadTL4_3  pd4g1 pd4s2 Subst="MSub1" W=W0 mm L=1.45 mm Wall1=1.0E+30 mil Wall2=1.0E+30 mil Mod=1 
+MLIN2:PadTL4_4  pd4s2 pd4o Subst="MSub1" W=W0 mm L=1.2 mm Wall1=1.0E+30 mil Wall2=1.0E+30 mil Mod=1 
+R:PadRsh4_1  pd4s1 0 R=Rpsh Noise=yes 
+R:PadRse4  pd4g0 pd4g1 R=Rpse Noise=yes 
+R:PadRsh4_2  pd4s2 0 R=Rpsh Noise=yes 
+MLIN2:PadTL5_1  p5 pd5s1 Subst="MSub1" W=W0 mm L=1.2 mm Wall1=1.0E+30 mil Wall2=1.0E+30 mil Mod=1 
+MLIN2:PadTL5_2  pd5s1 pd5g0 Subst="MSub1" W=W0 mm L=1.45 mm Wall1=1.0E+30 mil Wall2=1.0E+30 mil Mod=1 
+MLIN2:PadTL5_3  pd5g1 pd5s2 Subst="MSub1" W=W0 mm L=1.45 mm Wall1=1.0E+30 mil Wall2=1.0E+30 mil Mod=1 
+MLIN2:PadTL5_4  pd5s2 pd5o Subst="MSub1" W=W0 mm L=1.2 mm Wall1=1.0E+30 mil Wall2=1.0E+30 mil Mod=1 
+R:PadRsh5_1  pd5s1 0 R=Rpsh Noise=yes 
+R:PadRse5  pd5g0 pd5g1 R=Rpse Noise=yes 
+R:PadRsh5_2  pd5s2 0 R=Rpsh Noise=yes 
+S_Param:SP1 CalcS=yes CalcY=no CalcZ=no GroupDelayAperture=1e-4 FreqConversion=no FreqConversionPort=1 StatusLevel=2 CalcNoise=no SortNoise=0 BandwidthForNoise=1.0 Hz DevOpPtLevel=0 SPSS_WSP=yes \
+SweepVar="freq" SweepPlan="SP1_stim" OutputPlan="SP1_Output" 
+
+SweepPlan: SP1_stim Start=100000000 Stop=8000000000 Step=10000000 
+
+OutputPlan:SP1_Output \
+      Type="Output" \
+      UseEquationNestLevel=yes \
+      EquationNestLevel=2 \
+      UseSavedEquationNestLevel=yes \
+      SavedEquationNestLevel=2
+
+#load "python","LinearCollapse"
+Component Module="LinearCollapse" Type="ModelExtractor" NetworkRepresentation=2

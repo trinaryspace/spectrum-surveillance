@@ -1,0 +1,23 @@
+# Zephyr workspace for the esp-sdr based receivers (R3/R4 dfsweep).
+#   cd <repo root>
+#   west init -l firmware
+#   west update
+#   west blobs fetch hal_espressif
+#   west blobs fetch esp-sdr-zephyr
+# Projects land in the repo root (esp-sdr-zephyr/, modules/, bootloader/) and are gitignored.
+manifest:
+  self:
+    path: firmware
+
+  remotes:
+    - name: cyber-murmel
+      url-base: https://github.com/cyber-murmel
+
+  projects:
+    # Pinned at the commit already used on the bench. Switch remote to a
+    # trinaryspace fork once local changes need to be carried.
+    - name: esp-sdr-zephyr
+      remote: cyber-murmel
+      revision: 3214c16a7c9f136414cc5ae9d245ea290c98a6ce
+      path: esp-sdr-zephyr
+      import: true

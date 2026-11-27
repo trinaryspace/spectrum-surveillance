@@ -1,0 +1,43 @@
+Refs,Qty,Value,Footprint,Manufacturer,MPN,DigiKey PN,DNP,Unit price @1 (USD),Notes
+C1,1,10uF 16V,Capacitor_SMD:C_0603_1608Metric,Taiyo Yuden,EMK107BBJ106MA-T,587-3238-1-ND,,0.31,16 V part replaces eval 6.3 V GRM188R60J106ME47
+"C2,C4,C10,C14,C15",5,DNI,Capacitor_SMD:C_0402_1005Metric,,,,DNP,,Unpopulated tuning position (as eval board)
+C3,1,47pF,Capacitor_SMD:C_0402_1005Metric,Murata,GRM1555C1H470JA01J,GRM1555C1H470JA01JCT-ND,,0.11,JZ01 eval MPN obsolete
+C5,1,100pF,Capacitor_SMD:C_0402_1005Metric,Murata,GRM1555C1H101JA01J,490-7754-1-ND,,0.1,JZ01 eval MPN obsolete
+C6,1,0.75pF,Capacitor_SMD:C_0402_1005Metric,Murata,GJM1555C1HR75BB01D,490-8106-1-ND,,0.1,
+C7,1,2.4pF,Capacitor_SMD:C_0402_1005Metric,Murata,GJM1555C1H2R4CB01D,490-3092-1-ND,,0.1,
+C8,1,3.6pF,Capacitor_SMD:C_0402_1005Metric,Murata,GJM1555C1H3R6BB01D,490-8098-1-ND,,0.1,ADS-fitted start value (eval board: 3.0 pF)
+C9,1,1.0pF,Capacitor_SMD:C_0402_1005Metric,Murata,GJM1555C1H1R0BB01D,490-6073-1-ND,,0.12,ADS-fitted start value (eval board: 2.2 pF)
+C11,1,100nF,Capacitor_SMD:C_0402_1005Metric,Murata,GRM155R71C104KA88J,490-6328-1-ND,,0.1,
+"C12,R2,R3,R7",4,0R,Resistor_SMD:R_0402_1005Metric,Panasonic,ERJ-2GE0R00X,P0.0JCT-ND,,0.1,C12 is a 0 ohm link in a capacitor position (as eval board)
+C13,1,15pF,Capacitor_SMD:C_0402_1005Metric,Murata,GJM1555C1H150JB01D,490-3117-1-ND,,0.12,
+C16,1,22pF,Capacitor_SMD:C_0402_1005Metric,Murata,GRM1555C1H220JA01D,490-5868-1-ND,,0.11,
+HS1,1,"Heatsink 10x10x7 (bottom, under U1)",,Same Sky,HSB02-101007,2223-HSB02-101007-ND,,0.79,Bottom side over slug; needs thermal adhesive
+HS2,1,Cu slug 12AWG,,-,"12 AWG solid bare copper wire, 2.05 mm",-,,,"EPAD ground/thermal slug, 2.1 mm hole; not a DigiKey line"
+"J1,J2",2,U.FL receptacle,Connector_Coaxial:U.FL_Hirose_U.FL-R-SMT-1_Vertical,Hirose,U.FL-R-SMT-1(10),H11891CT-ND,,1.67,Replaces SMA end launch to cut cost. Needs U.FL-to-SMA pigtails for test gear. About 30 mating cycles.
+J3,1,PWR/DET,Connector_PinHeader_2.54mm:PinHeader_1x06_P2.54mm_Vertical,Samtec,TSW-106-07-G-S,612-TSW-106-07-G-S-ND,,0.56,
+J4,1,PA_EN,Connector_PinHeader_2.54mm:PinHeader_1x02_P2.54mm_Vertical,Samtec,TSW-102-07-G-S,612-TSW-102-07-G-S-ND,,0.19,
+L1,1,1.2nH,Inductor_SMD:L_0402_1005Metric,Murata,LQG15HN1N2S02D,490-1074-1-ND,,0.1,
+R1,1,2.4k,Resistor_SMD:R_0402_1005Metric,Panasonic,ERJ-2GEJ242X,P2.4KJCT-ND,,0.11,
+R6,1,24.9R,Resistor_SMD:R_0402_1005Metric,Panasonic,ERJ-2RKF24R9X,P24.9LCT-ND,,0.1,
+R8,1,10R,Resistor_SMD:R_0402_1005Metric,Panasonic,ERJ-2GEJ100X,P10JCT-ND,,0.1,
+R9,1,10k,Resistor_SMD:R_0402_1005Metric,Panasonic,ERJ-2GEJ103X,P10KJCT-ND,,0.11,"PA_EN pull-down, not on eval board"
+U1,1,SKY65900-11,SKY65900:SKY6590011_SLUG,Skyworks,SKY65900-11,863-2136-1-ND,,2.44,
+
+--- Not on schematic: bench tuning and assembly ---
+TUNE,5 ea,3.0pF,0402,Murata,GJM1555C1H3R0CB01D,490-3094-1-ND,,0.11,Eval value for C8
+TUNE,5 ea,2.2pF,0402,Murata,GJM1555C1H2R2CB01D,490-3091-1-ND,,0.11,Eval value for C9
+TUNE,5 ea,0.5pF,0402,Murata,GJM1555C1HR50BB01D,490-6077-1-ND,,0.1,
+TUNE,5 ea,1.2pF,0402,Murata,GJM1555C1H1R2BB01D,490-8085-1-ND,,0.1,
+TUNE,5 ea,1.5pF,0402,Murata,GJM1555C1H1R5BB01D,490-8087-1-ND,,0.1,
+TUNE,5 ea,1.8pF,0402,Murata,GJM1555C1H1R8BB01D,490-8089-1-ND,,0.1,
+TUNE,5 ea,2.0pF,0402,Murata,GJM1555C1H2R0BB01D,490-8091-1-ND,,0.1,
+TUNE,5 ea,2.7pF,0402,Murata,GJM1555C1H2R7BB01D,490-8094-1-ND,,0.12,
+TUNE,5 ea,3.3pF,0402,Murata,GJM1555C1H3R3BB01D,490-8097-1-ND,,0.1,
+TUNE,5 ea,3.9pF,0402,Murata,GJM1555C1H3R9BB01D,490-8099-1-ND,,0.1,
+TUNE,5 ea,1.0nH,0402,Murata,LQG15HN1N0S02D,490-1073-1-ND,,0.1,L1 alternatives
+TUNE,5 ea,1.5nH,0402,Murata,LQG15HN1N5S02D,490-1075-1-ND,,0.1,L1 alternatives
+TUNE (option),1,GJM 0402 kit 0.1-5pF,,Murata,GJM15-KIT-DE-1,490-12157-ND,,64.08,Alternative to the loose tuning values above
+ASSY,1,Thermal epoxy 6 ml,,MG Chemicals,8329TCM-6ML,473-1220-ND,,28.71,Heatsink attach; any thermal adhesive/tape works
+ASSY,-,0.5 mm tinned copper wire,,-,-,-,,,Ground wire vias
+
+Populated board total @qty 1 (USD),9.51

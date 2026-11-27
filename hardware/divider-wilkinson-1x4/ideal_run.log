@@ -1,0 +1,20 @@
+  joint ideal synthesis (multi-start over the link length) ...
+  PASS  dB(S11) [input match]        max  -21.71 dB @ 1.010 GHz (limit -15.00)
+  PASS  dB(S22) [output match]       max  -33.61 dB @ 1.620 GHz (limit -15.00)
+  PASS  dB(S33) [output match]       max  -33.61 dB @ 5.180 GHz (limit -15.00)
+  PASS  dB(S44) [output match]       max  -33.61 dB @ 5.180 GHz (limit -15.00)
+  PASS  dB(S55) [output match]       max  -33.61 dB @ 5.180 GHz (limit -15.00)
+  PASS  dB(S32) [isolation (same divider)] max  -33.80 dB @ 6.000 GHz (limit -15.00)
+  PASS  dB(S54) [isolation (same divider)] max  -33.80 dB @ 6.000 GHz (limit -15.00)
+  PASS  dB(S42) [isolation (across)] max  -35.02 dB @ 0.800 GHz (limit -15.00)
+  PASS  dB(S43) [isolation (across)] max  -35.02 dB @ 0.800 GHz (limit -15.00)
+  PASS  dB(S52) [isolation (across)] max  -35.02 dB @ 0.800 GHz (limit -15.00)
+  PASS  dB(S53) [isolation (across)] max  -35.02 dB @ 0.800 GHz (limit -15.00)
+  PASS  dB(S21) [split + 6 dB pad]   max  -12.04 dB @ 1.330 GHz (limit -11.00); min  -12.06 dB @ 1.010 GHz (limit -13.00)
+  PASS  dB(S31) [split + 6 dB pad]   max  -12.04 dB @ 1.330 GHz (limit -11.00); min  -12.06 dB @ 1.010 GHz (limit -13.00)
+  PASS  dB(S41) [split + 6 dB pad]   max  -12.04 dB @ 1.330 GHz (limit -11.00); min  -12.06 dB @ 1.010 GHz (limit -13.00)
+  PASS  dB(S51) [split + 6 dB pad]   max  -12.04 dB @ 1.330 GHz (limit -11.00); min  -12.06 dB @ 5.790 GHz (limit -13.00)
+  PASS  passive (max sigma(S) <= 1)  max sigma = 0.773749
+  PASS  reciprocal (S = S^T)         max |S-S^T| = 4.16e-16
+  PASS  ADS ideal == nodal model     max |dS| over all 5x5 = 8.37e-07 (tol 1e-3)
+PASS: ideal criteria=15/15 physics=ok

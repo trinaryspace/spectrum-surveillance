@@ -1,0 +1,68 @@
+; Top Design: "wilkinson_1x4_0p8_6g_meander_ufl_pad6_lib:wilkinson_em_cosim:schematic"
+; Netlisted using Hierarchy Policy: "Standard"
+
+Options ResourceUsage=yes UseNutmegFormat=no EnableOptim=no TopDesignName="wilkinson_1x4_0p8_6g_meander_ufl_pad6_lib:wilkinson_em_cosim:schematic" DcopOutputNodeVoltages=yes DcopOutputPinCurrents=yes DcopOutputAllSweepPoints=no DcopOutputDcopType=0
+; Library Name: wilkinson_1x4_0p8_6g_meander_ufl_pad6_lib
+; Cell Name: wilkinson_em
+; View Name: schematic
+define wilkinson_em ( P1  P2  P3  P4  P5  RA1a  RA1b  RA2a  RA2b  RA3a  RA3b  RA4a  RA4b  RBa1a  RBa1b  RBa2a  RBa2b  RBa3a  RBa3b  RBa4a  RBa4b  RBb1a  RBb1b  RBb2a  RBb2b  RBb3a  RBb3b  RBb4a  RBb4b  Rp2s1a  Rp2s1b  Rp2s2a  Rp2s2b  Rp2s3a  Rp2s3b  Rp3s1a  Rp3s1b  Rp3s2a  Rp3s2b  Rp3s3a  Rp3s3b  Rp4s1a  Rp4s1b  Rp4s2a  Rp4s2b  Rp4s3a  Rp4s3b  Rp5s1a  Rp5s1b  Rp5s2a  Rp5s2b  Rp5s3a  Rp5s3b ) 
+;parameters 
+#uselib "ckt" , "S53P"
+S53P:EMDATA  P1 P2 P3 P4 P5 RA1a RA1b RA2a RA2b RA3a RA3b RA4a RA4b RBa1a RBa1b RBa2a RBa2b RBa3a RBa3b RBa4a RBa4b RBb1a RBb1b RBb2a RBb2b RBb3a RBb3b RBb4a RBb4b Rp2s1a Rp2s1b Rp2s2a Rp2s2b Rp2s3a Rp2s3b Rp3s1a Rp3s1b Rp3s2a Rp3s2b Rp3s3a Rp3s3b Rp4s1a Rp4s1b Rp4s2a Rp4s2b Rp4s3a Rp4s3b Rp5s1a Rp5s1b Rp5s2a Rp5s2b Rp5s3a Rp5s3b 0 File="C:\Users\afpim\Repos\ads-designs\ads-workspaces\wilkinson-1x4-0p8-6g-meander-ufl-pad6\ads\wilkinson_1x4_0p8_6g_meander_ufl_pad6_wrk\data\wilkinson_em_momentum.s53p" Type="touchstone" InterpMode="linear" InterpDom="" ExtrapMode="constant" Temp=27.0 CheckPassivity=0 
+end wilkinson_em
+
+
+AR1=124
+AR2=267
+AR3=536
+AR4=274
+BR1=133
+BR2=205
+BR3=267
+BR4=232
+Rpsh=150
+Rpse=37.4
+wilkinson_em:XEM  p1 p2 p3 p4 p5 ra1a ra1b ra2a ra2b ra3a ra3b ra4a ra4b rba1a rba1b rba2a rba2b rba3a rba3b rba4a rba4b rbb1a rbb1b rbb2a rbb2b rbb3a rbb3b rbb4a rbb4b rp2s1a rp2s1b rp2s2a rp2s2b rp2s3a rp2s3b rp3s1a rp3s1b rp3s2a rp3s2b rp3s3a rp3s3b rp4s1a rp4s1b rp4s2a rp4s2b rp4s3a rp4s3b rp5s1a rp5s1b rp5s2a rp5s2b rp5s3a rp5s3b 
+Port:Term1  p1 0 Num=1 Z=50 Ohm Noise=yes 
+Port:Term2  p2 0 Num=2 Z=50 Ohm Noise=yes 
+Port:Term3  p3 0 Num=3 Z=50 Ohm Noise=yes 
+Port:Term4  p4 0 Num=4 Z=50 Ohm Noise=yes 
+Port:Term5  p5 0 Num=5 Z=50 Ohm Noise=yes 
+R:Riso_RA1  ra1a ra1b R=AR1 Ohm Noise=yes 
+R:Riso_RA2  ra2a ra2b R=AR2 Ohm Noise=yes 
+R:Riso_RA3  ra3a ra3b R=AR3 Ohm Noise=yes 
+R:Riso_RA4  ra4a ra4b R=AR4 Ohm Noise=yes 
+R:Riso_RBa1  rba1a rba1b R=BR1 Ohm Noise=yes 
+R:Riso_RBa2  rba2a rba2b R=BR2 Ohm Noise=yes 
+R:Riso_RBa3  rba3a rba3b R=BR3 Ohm Noise=yes 
+R:Riso_RBa4  rba4a rba4b R=BR4 Ohm Noise=yes 
+R:Riso_RBb1  rbb1a rbb1b R=BR1 Ohm Noise=yes 
+R:Riso_RBb2  rbb2a rbb2b R=BR2 Ohm Noise=yes 
+R:Riso_RBb3  rbb3a rbb3b R=BR3 Ohm Noise=yes 
+R:Riso_RBb4  rbb4a rbb4b R=BR4 Ohm Noise=yes 
+R:Riso_Rp2s1  rp2s1a rp2s1b R=Rpsh Ohm Noise=yes 
+R:Riso_Rp2s2  rp2s2a rp2s2b R=Rpse Ohm Noise=yes 
+R:Riso_Rp2s3  rp2s3a rp2s3b R=Rpsh Ohm Noise=yes 
+R:Riso_Rp3s1  rp3s1a rp3s1b R=Rpsh Ohm Noise=yes 
+R:Riso_Rp3s2  rp3s2a rp3s2b R=Rpse Ohm Noise=yes 
+R:Riso_Rp3s3  rp3s3a rp3s3b R=Rpsh Ohm Noise=yes 
+R:Riso_Rp4s1  rp4s1a rp4s1b R=Rpsh Ohm Noise=yes 
+R:Riso_Rp4s2  rp4s2a rp4s2b R=Rpse Ohm Noise=yes 
+R:Riso_Rp4s3  rp4s3a rp4s3b R=Rpsh Ohm Noise=yes 
+R:Riso_Rp5s1  rp5s1a rp5s1b R=Rpsh Ohm Noise=yes 
+R:Riso_Rp5s2  rp5s2a rp5s2b R=Rpse Ohm Noise=yes 
+R:Riso_Rp5s3  rp5s3a rp5s3b R=Rpsh Ohm Noise=yes 
+S_Param:SP1 CalcS=yes CalcY=no CalcZ=no GroupDelayAperture=1e-4 FreqConversion=no FreqConversionPort=1 StatusLevel=2 CalcNoise=no SortNoise=0 BandwidthForNoise=1.0 Hz DevOpPtLevel=0 SPSS_WSP=yes \
+SweepVar="freq" SweepPlan="SP1_stim" OutputPlan="SP1_Output" 
+
+SweepPlan: SP1_stim Start=100000000 Stop=8000000000 Step=10000000 
+
+OutputPlan:SP1_Output \
+      Type="Output" \
+      UseEquationNestLevel=yes \
+      EquationNestLevel=2 \
+      UseSavedEquationNestLevel=yes \
+      SavedEquationNestLevel=2
+
+#load "python","LinearCollapse"
+Component Module="LinearCollapse" Type="ModelExtractor" NetworkRepresentation=2

@@ -1,0 +1,99 @@
+vendor S2P: |S21| = -1.7 dB at 10 MHz, 22.1 dB at 100 MHz, 24.0 dB at 400 MHz  -> DC blocks and choke are inside the data
+vendor S2P: S21 group delay 2-6 GHz = 224 ps mean (214-249)
+our 50-ohm line 1.08 mm: Z0 = 49.5 ohm, eeff = 2.86 ; neck 0.25 mm: Z0 = 97.0 ohm
+wire via 0.5 mm through 0.508 mm: 0.053 nH ; paddle via 0.3 mm: 0.083 nH (Goldfarb-Pucel)
+device-ground inductance, closed form: as drawn 0.033 nH ; straps only 0.174 nH
+
+A) vendor data = eval board TB-PMA2-63LNE+ (5.0 V, Vladj open, +25 C)
+  GHz       0.4    1.0    2.0    2.4    3.0    4.0    5.0    6.0    8.0   10.0
+  gain dB 24.00  22.59  19.34  18.07  16.62  14.57  12.94  11.49   9.01   6.35
+  S11 dB  -7.51  -9.34 -11.76 -12.62 -13.20 -13.75 -13.12 -12.13  -9.73  -7.11
+  S22 dB  -9.33  -9.00  -7.56  -7.15  -6.89  -6.94  -6.94  -6.54  -4.78  -2.75
+  S12 dB -28.50 -28.45 -28.02 -27.77 -26.92 -25.57 -24.33 -23.41 -22.32 -22.63
+  K        1.05   1.13   1.30   1.39   1.42   1.49   1.51   1.51   1.41   1.27
+  mu       1.27   1.34   1.33   1.35   1.32   1.33   1.32   1.28   1.17   1.07
+  min mu = 1.019 at 0.01 GHz, min mu' = 1.060 at 0.01 GHz, min K = 1.038 at 0.20 GHz  (10 MHz - 26 GHz)
+de-embedded device S11 residual delay 0.5-8 GHz: 17 ps
+de-embedded device S22 residual delay 0.5-8 GHz: 18 ps
+de-embedded device S21 residual delay 0.5-8 GHz: 30 ps
+
+A2) de-embedded device (eval connectors, lines, C1, C2, L1 branch removed)
+  GHz       0.4    1.0    2.0    2.4    3.0    4.0    5.0    6.0    8.0   10.0
+  gain dB 24.40  22.74  19.36  18.06  16.56  14.45  12.77  11.30   8.89   6.55
+  S11 dB  -8.79  -9.54 -11.01 -11.52 -11.85 -12.41 -12.25 -11.70  -9.38  -6.66
+  S22 dB -11.48  -9.10  -6.99  -6.46  -5.98  -5.64  -5.27  -4.70  -3.28  -1.82
+  S12 dB -28.10 -28.31 -28.00 -27.79 -26.98 -25.68 -24.49 -23.60 -22.44 -22.42
+  K        1.04   1.11   1.27   1.34   1.36   1.41   1.41   1.39   1.24   1.02
+  mu       1.31   1.30   1.28   1.29   1.26   1.24   1.22   1.18   1.09   1.01
+  min mu = 0.982 at 11.00 GHz, min mu' = 0.926 at 15.50 GHz, min K = 0.891 at 15.50 GHz  (10 MHz - 26 GHz)
+
+B) our board, device-ground inductance Lg = 0.000 nH (ideal ground, as the eval board)
+  GHz       0.4    1.0    2.0    2.4    3.0    4.0    5.0    6.0    8.0   10.0
+  gain dB 24.06  22.70  19.53  18.29  16.88  14.88  13.33  12.00   9.88   7.84
+  S11 dB  -7.53  -9.51 -12.47 -13.64 -14.51 -15.15 -14.15 -12.92 -11.06  -9.55
+  S22 dB  -9.34  -9.01  -7.67  -7.29  -7.11  -7.34  -7.59  -7.43  -5.74  -3.31
+  S12 dB -28.44 -28.34 -27.83 -27.56 -26.66 -25.25 -23.93 -22.90 -21.45 -21.14
+  K        1.05   1.12   1.28   1.36   1.38   1.44   1.44   1.43   1.30   1.11
+  mu       1.26   1.32   1.32   1.33   1.31   1.32   1.31   1.28   1.15   1.04
+  min mu = 1.004 at 11.00 GHz, min mu' = 1.011 at 11.00 GHz, min K = 1.012 at 11.00 GHz  (10 MHz - 26 GHz)
+
+B) our board, device-ground inductance Lg = 0.033 nH (as drawn: 2 paddle vias + straps)
+  GHz       0.4    1.0    2.0    2.4    3.0    4.0    5.0    6.0    8.0   10.0
+  gain dB 24.01  22.52  19.22  17.96  16.54  14.55  13.03  11.74   9.73   7.77
+  S11 dB  -7.66  -9.87 -13.25 -14.53 -15.81 -17.11 -16.09 -14.50 -11.83  -9.67
+  S22 dB  -9.13  -8.62  -7.28  -6.92  -6.73  -6.94  -7.17  -7.03  -5.44  -3.10
+  S12 dB -28.45 -28.35 -27.75 -27.41 -26.44 -24.89 -23.48 -22.39 -20.92 -20.65
+  K        1.05   1.13   1.29   1.37   1.39   1.43   1.42   1.40   1.24   1.00
+  mu       1.24   1.31   1.31   1.32   1.30   1.30   1.29   1.26   1.12   1.00
+  min mu = 0.955 at 11.50 GHz, min mu' = 0.837 at 15.00 GHz, min K = 0.790 at 15.00 GHz  (10 MHz - 26 GHz)
+
+B) our board, device-ground inductance Lg = 0.174 nH (straps only, paddle vias left out)
+  GHz       0.4    1.0    2.0    2.4    3.0    4.0    5.0    6.0    8.0   10.0
+  gain dB 23.78  21.76  18.00  16.70  15.23  13.27  11.85  10.73   9.13   7.52
+  S11 dB  -8.11 -10.69 -13.81 -14.62 -16.21 -19.56 -22.06 -21.22 -14.42  -9.71
+  S22 dB  -8.30  -7.22  -5.96  -5.67  -5.50  -5.63  -5.81  -5.71  -4.38  -2.28
+  S12 dB -28.48 -28.23 -27.17 -26.63 -25.41 -23.48 -21.78 -20.43 -18.57 -17.88
+  K        1.05   1.14   1.30   1.36   1.37   1.37   1.33   1.27   1.00   0.61
+  mu       1.18   1.24   1.26   1.27   1.25   1.24   1.22   1.17   1.00   0.85
+  min mu = 0.688 at 14.00 GHz, min mu' = 0.103 at 15.00 GHz, min K = 0.008 at 15.00 GHz  (10 MHz - 26 GHz)
+
+B) our board, device-ground inductance Lg = 0.300 nH (pessimistic)
+  GHz       0.4    1.0    2.0    2.4    3.0    4.0    5.0    6.0    8.0   10.0
+  gain dB 23.56  21.09  17.02  15.69  14.20  12.28  10.93   9.92   8.62   7.29
+  S11 dB  -8.37 -10.48 -12.05 -12.31 -13.14 -14.87 -16.73 -18.30 -14.52  -9.21
+  S22 dB  -7.62  -6.26  -5.13  -4.89  -4.74  -4.83  -4.96  -4.86  -3.61  -1.64
+  S12 dB -28.46 -27.98 -26.59 -25.94 -24.59 -22.47 -20.62 -19.08 -16.77 -15.54
+  K        1.05   1.13   1.28   1.32   1.32   1.31   1.26   1.18   0.86   0.39
+  mu       1.13   1.17   1.22   1.22   1.21   1.20   1.17   1.12   0.92   0.74
+  min mu = 0.452 at 14.00 GHz, min mu' = -0.045 at 15.00 GHz, min K = -0.109 at 15.00 GHz  (10 MHz - 26 GHz)
+
+Sensitivity of the result at Lg = 0.03 nH (gain / S11 / S22 in dB at 0.4, 2.4, 6 GHz ; min mu, min mu')
+  nominal                                                     24.0  -7.7  -9.1 |  18.0 -14.5  -6.9 |  11.7 -14.5  -7.0  | 0.955 0.837
+  eval delay 80 ps per side instead of 93                     24.0  -7.7  -9.2 |  18.0 -14.7  -7.2 |  11.9 -10.7  -7.6  | 0.910 0.846
+  eval delay 105 ps per side                                  24.0  -7.6  -9.1 |  17.9 -14.1  -6.6 |  11.5 -16.9  -5.5  | 1.014 1.047
+  eval delay 85 ps in / 100 ps out                            24.0  -7.7  -9.1 |  17.9 -14.8  -6.8 |  11.4 -12.4  -6.7  | 0.955 0.874
+  eval delay 100 ps in / 85 ps out                            24.0  -7.6  -9.1 |  18.0 -14.2  -7.1 |  11.9 -15.7  -7.3  | 0.967 0.897
+  no eval delay removed (wrong: planes at device)             23.9  -7.8  -9.3 |  18.3 -12.0  -6.5 |  11.5 -15.7  -7.0  | 1.020 1.045
+  L1 with on-board SRF 1.76 GHz (extra 0.11 pF), both boards  24.0  -7.7  -9.1 |  17.9 -14.6  -6.8 |  11.5 -15.0  -6.5  | 0.992 0.976
+  L1 extra 0.11 pF on our board only                          24.0  -7.7  -9.3 |  17.9 -14.9  -6.8 |  11.3 -16.2  -5.5  | 0.977 0.908
+  C3 on one wire via (0.30 nH) instead of two                 24.0  -7.7  -9.2 |  18.0 -14.5  -6.9 |  11.7 -14.5  -7.0  | 0.955 0.843
+  all our line lengths +50 %                                  24.0  -7.7  -9.2 |  18.0 -15.3  -7.2 |  11.7 -13.1  -7.5  | 0.950 0.878
+  no 0.25 mm necks                                            24.0  -7.6  -9.1 |  17.8 -13.1  -6.6 |  11.5 -14.6  -5.9  | 0.952 0.588
+
+Stability of our board (Lg = 0.03 nH) for every vendor file, 10 MHz - 26 GHz:
+  0.2V_33mA_Plus25DegC                           eval: min mu 1.018 mu' 1.060 | ours: min mu 0.940 @ 11.50 GHz, mu' 0.845 @ 11.50 GHz
+  0.4V_36mA_Plus25DegC                           eval: min mu 1.021 mu' 1.063 | ours: min mu 0.945 @ 11.50 GHz, mu' 0.861 @ 11.50 GHz
+  0.6V_38mA_Plus25DegC                           eval: min mu 1.016 mu' 1.050 | ours: min mu 0.949 @ 11.50 GHz, mu' 0.865 @ 15.00 GHz
+  0.8V_41mA_Plus25DegC                           eval: min mu 1.019 mu' 1.060 | ours: min mu 0.953 @ 11.50 GHz, mu' 0.860 @ 15.00 GHz
+  4.75V_36mA_Plus85DegC                          eval: min mu 1.020 mu' 1.061 | ours: min mu 0.989 @ 11.50 GHz, mu' 0.973 @ 11.00 GHz
+  4.75V_40mA_Plus25DegC                          eval: min mu 1.021 mu' 1.064 | ours: min mu 0.956 @ 11.50 GHz, mu' 0.863 @ 15.00 GHz
+  4.75V_48mA_Minus45DegC                         eval: min mu 1.013 mu' 1.056 | ours: min mu 0.908 @ 15.00 GHz, mu' 0.588 @ 15.00 GHz
+  5.00V_38mA_Plus85DegC                          eval: min mu 1.024 mu' 1.071 | ours: min mu 0.991 @ 11.50 GHz, mu' 0.980 @ 11.50 GHz
+  5.00V_42mA_Plus25DegC                          eval: min mu 1.019 mu' 1.060 | ours: min mu 0.955 @ 11.50 GHz, mu' 0.837 @ 15.00 GHz
+  5.00V_51mA_Minus45DegC                         eval: min mu 1.003 mu' 1.016 | ours: min mu 0.885 @ 15.00 GHz, mu' 0.492 @ 15.00 GHz
+  5.25V_40mA_Plus85DegC                          eval: min mu 1.024 mu' 1.070 | ours: min mu 0.992 @ 11.50 GHz, mu' 0.982 @ 11.50 GHz
+  5.25V_45mA_Plus25DegC                          eval: min mu 1.021 mu' 1.059 | ours: min mu 0.959 @ 11.50 GHz, mu' 0.852 @ 15.00 GHz
+  5.25V_55mA_Minus45DegC                         eval: min mu 1.009 mu' 1.051 | ours: min mu 0.905 @ 15.00 GHz, mu' 0.572 @ 15.50 GHz
+  GND_30mA_Plus25DegC                            eval: min mu 1.019 mu' 1.061 | ours: min mu 0.934 @ 11.50 GHz, mu' 0.827 @ 11.50 GHz
+  OPEN_43mA_Plus25DegC                           eval: min mu 1.022 mu' 1.064 | ours: min mu 0.955 @ 11.50 GHz, mu' 0.851 @ 15.00 GHz
+  worst case over all files: 0.492  (NOT unconditionally stable)

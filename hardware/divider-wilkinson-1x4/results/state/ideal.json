@@ -1,0 +1,153 @@
+{
+  "stage": "ideal",
+  "written_at": "2026-11-11T18:05:00",
+  "spec_hash": "62f2626f76c66f3c",
+  "criteria_pass": true,
+  "physics_pass": true,
+  "verdicts": [
+    {
+      "name": "dB(S11) [input match]",
+      "passed": true,
+      "detail": "max  -21.71 dB @ 1.010 GHz (limit -15.00)"
+    },
+    {
+      "name": "dB(S22) [output match]",
+      "passed": true,
+      "detail": "max  -33.61 dB @ 1.620 GHz (limit -15.00)"
+    },
+    {
+      "name": "dB(S33) [output match]",
+      "passed": true,
+      "detail": "max  -33.61 dB @ 5.180 GHz (limit -15.00)"
+    },
+    {
+      "name": "dB(S44) [output match]",
+      "passed": true,
+      "detail": "max  -33.61 dB @ 5.180 GHz (limit -15.00)"
+    },
+    {
+      "name": "dB(S55) [output match]",
+      "passed": true,
+      "detail": "max  -33.61 dB @ 5.180 GHz (limit -15.00)"
+    },
+    {
+      "name": "dB(S32) [isolation (same divider)]",
+      "passed": true,
+      "detail": "max  -33.80 dB @ 6.000 GHz (limit -15.00)"
+    },
+    {
+      "name": "dB(S54) [isolation (same divider)]",
+      "passed": true,
+      "detail": "max  -33.80 dB @ 6.000 GHz (limit -15.00)"
+    },
+    {
+      "name": "dB(S42) [isolation (across)]",
+      "passed": true,
+      "detail": "max  -35.02 dB @ 0.800 GHz (limit -15.00)"
+    },
+    {
+      "name": "dB(S43) [isolation (across)]",
+      "passed": true,
+      "detail": "max  -35.02 dB @ 0.800 GHz (limit -15.00)"
+    },
+    {
+      "name": "dB(S52) [isolation (across)]",
+      "passed": true,
+      "detail": "max  -35.02 dB @ 0.800 GHz (limit -15.00)"
+    },
+    {
+      "name": "dB(S53) [isolation (across)]",
+      "passed": true,
+      "detail": "max  -35.02 dB @ 0.800 GHz (limit -15.00)"
+    },
+    {
+      "name": "dB(S21) [split + 6 dB pad]",
+      "passed": true,
+      "detail": "max  -12.04 dB @ 1.330 GHz (limit -11.00); min  -12.06 dB @ 1.010 GHz (limit -13.00)"
+    },
+    {
+      "name": "dB(S31) [split + 6 dB pad]",
+      "passed": true,
+      "detail": "max  -12.04 dB @ 1.330 GHz (limit -11.00); min  -12.06 dB @ 1.010 GHz (limit -13.00)"
+    },
+    {
+      "name": "dB(S41) [split + 6 dB pad]",
+      "passed": true,
+      "detail": "max  -12.04 dB @ 1.330 GHz (limit -11.00); min  -12.06 dB @ 1.010 GHz (limit -13.00)"
+    },
+    {
+      "name": "dB(S51) [split + 6 dB pad]",
+      "passed": true,
+      "detail": "max  -12.04 dB @ 1.330 GHz (limit -11.00); min  -12.06 dB @ 5.790 GHz (limit -13.00)"
+    },
+    {
+      "name": "passive (max sigma(S) <= 1)",
+      "passed": true,
+      "detail": "max sigma = 0.773749"
+    },
+    {
+      "name": "reciprocal (S = S^T)",
+      "passed": true,
+      "detail": "max |S-S^T| = 4.16e-16"
+    },
+    {
+      "name": "ADS ideal == nodal model",
+      "passed": true,
+      "detail": "max |dS| over all 5x5 = 8.37e-07 (tol 1e-3)"
+    }
+  ],
+  "touchstone": "C:\\Users\\afpim\\Repos\\ads-designs\\ads-workspaces\\wilkinson-1x4-0p8-6g-meander-ufl-pad6\\results\\ideal\\wilkinson-1x4-0p8-6g-meander-ufl-pad6_ideal.s5p",
+  "plot": "C:\\Users\\afpim\\Repos\\ads-designs\\ads-workspaces\\wilkinson-1x4-0p8-6g-meander-ufl-pad6\\results\\ideal\\wilkinson-1x4-0p8-6g-meander-ufl-pad6_ideal.png",
+  "synthesis": {
+    "stage": "tree_synthesis",
+    "written_at": "2026-11-11T18:04:55",
+    "spec_hash": "62f2626f76c66f3c",
+    "f0": 3400000000.0,
+    "levels": [
+      {
+        "z": [
+          88.29978482075606,
+          77.9853862870045,
+          66.56326831715572,
+          55.048059795829275
+        ],
+        "r": [
+          124.2353268153445,
+          268.408004733075,
+          537.0916701691208,
+          272.1381583687573
+        ]
+      },
+      {
+        "z": [
+          76.90252854397609,
+          66.59994597237397,
+          59.76797758786738,
+          54.48981409235843
+        ],
+        "r": [
+          132.10686141348833,
+          203.7480968113959,
+          266.0727105942535,
+          228.96122704943755
+        ]
+      }
+    ],
+    "link_z": [
+      43.00311013550847
+    ],
+    "link_deg": [
+      89.99999999999878
+    ],
+    "link_deg_min": [
+      81.74684988701216
+    ],
+    "link_w_mm": [
+      1.3690600000000017
+    ],
+    "deg_per_mm": 6.846812567142343,
+    "predicted_worst_db": -21.77148599165165
+  },
+  "sim_wall_s": 2.0326263904571533,
+  "netlist": "C:\\Users\\afpim\\Repos\\ads-designs\\ads-workspaces\\wilkinson-1x4-0p8-6g-meander-ufl-pad6\\results\\ideal\\sim\\wilkinson-1x4-0p8-6g-meander-ufl-pad6_ideal.net"
+}

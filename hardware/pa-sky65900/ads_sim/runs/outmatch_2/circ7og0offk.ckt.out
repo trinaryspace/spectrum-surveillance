@@ -1,0 +1,24 @@
+
+hpeesofsim (*) 635.shp Oct 26 2025, MINT version 5
+    (64-bit windows built: Mon Oct 27, 2025 05:08:04 +0000)
+
+***** Simulation started at Wed Nov 11 19:20:37 2026
+      Running on host: "LAPTOP-FUBJP63C"
+      In Directory: "C:\Users\afpim\Repos\Spectrum_Surveillance_RF\2.4G_PA\ads_sim\runs\outmatch_2"
+      Process ID: 31880
+
+Parsing the netlist ...
+Flattening the netlist ...
+
+SP SP1[1] <circ7og0offk.ckt>   freq=(2 GHz->8 GHz)
+
+Checking for unresolved variables ...
+Flushing data (please wait) ...
+     ... data flush done.
+
+Resource usage:
+  Total stopwatch time     =     0.93 seconds.
+
+
+***** Simulation finished at Wed Nov 11 19:20:38 2026
+

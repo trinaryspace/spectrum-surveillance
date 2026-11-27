@@ -1,0 +1,40 @@
+  connector: U.FL at 5 ports, 2 x 0.7 mm ground vias per pad (20 vias)
+  output pads: 12 resistors, 8 ground vias
+  Momentum: 47 polygons, 53 ports (P1, P2, P3, P4, P5, RA1a, RA1b, RA2a, RA2b, RA3a, RA3b, RA4a, RA4b, RBa1a, RBa1b, RBa2a, RBa2b, RBa3a, RBa3b, RBa4a, RBa4b, RBb1a, RBb1b, RBb2a, RBb2b, RBb3a, RBb3b, RBb4a, RBb4b, Rp2s1a, Rp2s1b, Rp2s2a, Rp2s2b, Rp2s3a, Rp2s3b, Rp3s1a, Rp3s1b, Rp3s2a, Rp3s2b, Rp3s3a, Rp3s3b, Rp4s1a, Rp4s1b, Rp4s2a, Rp4s2b, Rp4s3a, Rp4s3b, Rp5s1a, Rp5s1b, Rp5s2a, Rp5s2b, Rp5s3a, Rp5s3b), 0.1-8 GHz adaptive ...
+  solved 21 adaptive samples in 182.1s
+  ADS co-sim: wilkinson_1x4_0p8_6g_meander_ufl_pad6_lib:wilkinson_em_cosim:schematic -> C:\Users\afpim\Repos\ads-designs\ads-workspaces\wilkinson-1x4-0p8-6g-meander-ufl-pad6\ads\wilkinson_1x4_0p8_6g_meander_ufl_pad6_wrk\data\wilkinson_em_cosim.ds; display C:\Users\afpim\Repos\ads-designs\ads-workspaces\wilkinson-1x4-0p8-6g-meander-ufl-pad6\ads\wilkinson_1x4_0p8_6g_meander_ufl_pad6_wrk\wilkinson_em_cosim.dds
+  worst in band S11: physical  -17.74 dB -> em  -15.81 dB
+  worst in band S22: physical  -28.43 dB -> em  -19.92 dB
+  worst in band S33: physical  -28.43 dB -> em  -19.99 dB
+  worst in band S44: physical  -28.43 dB -> em  -19.96 dB
+  worst in band S55: physical  -28.43 dB -> em  -19.99 dB
+  worst in band S32: physical  -28.89 dB -> em  -26.78 dB
+  worst in band S54: physical  -28.89 dB -> em  -26.77 dB
+  worst in band S42: physical  -33.79 dB -> em  -32.92 dB
+  worst in band S43: physical  -33.79 dB -> em  -32.86 dB
+  worst in band S52: physical  -33.79 dB -> em  -32.93 dB
+  worst in band S53: physical  -33.79 dB -> em  -32.91 dB
+  worst in band S21: physical  -12.65 dB -> em  -12.81 dB
+  worst in band S31: physical  -12.65 dB -> em  -12.89 dB
+  worst in band S41: physical  -12.65 dB -> em  -12.89 dB
+  worst in band S51: physical  -12.65 dB -> em  -12.81 dB
+  PASS  dB(S11) [input match]        max  -15.81 dB @ 1.140 GHz (limit -15.00)
+  PASS  dB(S22) [output match]       max  -19.92 dB @ 6.000 GHz (limit -15.00)
+  PASS  dB(S33) [output match]       max  -19.99 dB @ 6.000 GHz (limit -15.00)
+  PASS  dB(S44) [output match]       max  -19.96 dB @ 6.000 GHz (limit -15.00)
+  PASS  dB(S55) [output match]       max  -19.99 dB @ 6.000 GHz (limit -15.00)
+  PASS  dB(S32) [isolation (same divider)] max  -26.78 dB @ 0.800 GHz (limit -15.00)
+  PASS  dB(S54) [isolation (same divider)] max  -26.77 dB @ 0.800 GHz (limit -15.00)
+  PASS  dB(S42) [isolation (across)] max  -32.92 dB @ 0.800 GHz (limit -15.00)
+  PASS  dB(S43) [isolation (across)] max  -32.86 dB @ 0.800 GHz (limit -15.00)
+  PASS  dB(S52) [isolation (across)] max  -32.93 dB @ 0.800 GHz (limit -15.00)
+  PASS  dB(S53) [isolation (across)] max  -32.91 dB @ 0.800 GHz (limit -15.00)
+  PASS  dB(S21) [split + 6 dB pad]   max  -12.27 dB @ 0.860 GHz (limit -11.00); min  -12.81 dB @ 5.900 GHz (limit -13.00)
+  PASS  dB(S31) [split + 6 dB pad]   max  -12.26 dB @ 0.860 GHz (limit -11.00); min  -12.89 dB @ 5.920 GHz (limit -13.00)
+  PASS  dB(S41) [split + 6 dB pad]   max  -12.26 dB @ 0.860 GHz (limit -11.00); min  -12.89 dB @ 5.920 GHz (limit -13.00)
+  PASS  dB(S51) [split + 6 dB pad]   max  -12.27 dB @ 0.860 GHz (limit -11.00); min  -12.81 dB @ 5.900 GHz (limit -13.00)
+  PASS  passive (max sigma(S) <= 1)  max sigma = 0.764743
+  PASS  reciprocal (S = S^T)         max |S-S^T| = 7.55e-16
+  PASS  co-sim schematic topology    every instance on its intended nets
+  PASS  ADS co-sim == Python reduction max |dS| = 1.10e-03 (tol 1e-2, interpolation)
+PASS: em criteria=15/15 physics=ok

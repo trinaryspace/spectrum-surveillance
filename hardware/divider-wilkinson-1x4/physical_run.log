@@ -1,0 +1,39 @@
+Traceback (most recent call last):
+  File "<frozen runpy>", line 198, in _run_module_as_main
+  File "<frozen runpy>", line 88, in _run_code
+  File "C:\Users\afpim\Repos\ads-agent\plugins\ads-agent\python\ads_agent\cli.py", line 185, in <module>
+    raise SystemExit(main())
+                     ~~~~^^
+  File "C:\Users\afpim\Repos\ads-agent\plugins\ads-agent\python\ads_agent\cli.py", line 181, in main
+    return a.fn(a)
+           ~~~~^^^
+  File "C:\Users\afpim\Repos\ads-agent\plugins\ads-agent\python\ads_agent\cli.py", line 126, in cmd_run
+    return 0 if fn(spec, **kwargs) else 1
+                ~~^^^^^^^^^^^^^^^^
+  File "C:\Users\afpim\Repos\ads-agent\plugins\ads-agent\python\ads_agent\recipes\wilkinson_tree_stages.py", line 155, in run_physical
+    return base.physical_pipeline(spec, st, p, g, sv, goals, margin_db, optim_type, reoptimize, opt_points=160)
+           ~~~~~~~~~~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\afpim\Repos\ads-agent\plugins\ads-agent\python\ads_agent\recipes\wilkinson_stages.py", line 369, in physical_pipeline
+    built = schematic.build_in_subprocess(job)
+  File "C:\Users\afpim\Repos\ads-agent\plugins\ads-agent\python\ads_agent\compiler\schematic.py", line 190, in build_in_subprocess
+    raise RuntimeError(f"schematic build failed (exit {r.returncode}):\n{r.stderr[-4000:]}\n{r.stdout[-2000:]}")
+RuntimeError: schematic build failed (exit 1):
+Traceback (most recent call last):
+  File "<frozen runpy>", line 198, in _run_module_as_main
+  File "<frozen runpy>", line 88, in _run_code
+  File "C:\Users\afpim\Repos\ads-agent\plugins\ads-agent\python\ads_agent\compiler\schematic.py", line 240, in <module>
+    res = _build(json.loads(Path(sys.argv[1]).read_text()))
+  File "C:\Users\afpim\Repos\ads-agent\plugins\ads-agent\python\ads_agent\compiler\schematic.py", line 133, in _build
+    result["layout"] = _build_layout(de, db, ws, lib, job["layout"])
+                       ~~~~~~~~~~~~~^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+  File "C:\Users\afpim\Repos\ads-agent\plugins\ads-agent\python\ads_agent\compiler\schematic.py", line 148, in _build_layout
+    lay = db.create_layout(f"{lib_name}:{lj['cell']}:layout")
+  File "C:\Program Files\Keysight\ADS2026_Update1\tools\python\packages\keysight\ads\de\db_uu\_design.py", line 1703, in create_layout
+    layout = _pde.db.create_layout(cell_view_ref.lib_name, cell_view_ref.cell_name, cell_view_ref.view_name)
+RuntimeError: Unable to lock database file for wilkinson_1x4_0p8_6g_meander_ufl_pad6_lib/wilkinson_layout/layout.
+
+
+  goals: dB(S(1,1)) <= -16, dB(S(2,2)) <= -16, dB(S(3,2)) <= -16, dB(S(4,2)) <= -16, dB(S(2,1)) <= -11 >= -13
+  layout style: meander tree
+  reusing optimized values from 2026-11-11T18:08:47 (spec unchanged; --reoptimize to redo)
+  isolation resistors rounded to E96: 124/267/536/274; 133/205/267/232

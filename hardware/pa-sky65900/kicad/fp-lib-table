@@ -1,0 +1,4 @@
+(fp_lib_table
+  (version 7)
+
+  (lib (name "SKY65900") (type "KiCad") (uri "${KIPRJMOD}/lib/SKY65900.pretty") (options "") (descr "")))

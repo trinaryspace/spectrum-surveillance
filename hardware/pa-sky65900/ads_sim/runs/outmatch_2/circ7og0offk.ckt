@@ -1,0 +1,38 @@
+Options ResourceUsage=yes UseNutmegFormat=no EnableOptim=no TopDesignName="outmatch_2"
+model MSub1 MSUB H=0.5080 mm Er=3.66 Mur=1 Cond=5.8e7 Hu=3.9e+34 mil T=35 um TanD=0.0037 Rough=0 mm DielectricLossModel=1 FreqForEpsrTanD=1.0 GHz LowFreqForTanD=1.0 kHz HighFreqForTanD=1.0 THz RoughnessModel=2
+Port:Term1 pad 0 Num=1 Z=50 Ohm Noise=no
+Port:Term2 out 0 Num=2 Z=50 Ohm Noise=no
+MLIN2:TL1 pad n8 Subst="MSub1" W=1.0800 mm L=0.8000 mm Wall1=1.0E+30 mil Wall2=1.0E+30 mil Mod=1
+C:C8 n8 C8_a C=3.6 pF
+L:C8_esl C8_a C8_b L=0.45 nH R=0.15 Ohm
+R:C8_g C8_b 0 R=1e-6 Ohm
+MLIN2:TL2 n8 n9 Subst="MSub1" W=1.0800 mm L=1.2000 mm Wall1=1.0E+30 mil Wall2=1.0E+30 mil Mod=1
+C:C9 n9 C9_a C=1 pF
+L:C9_esl C9_a C9_b L=0.45 nH R=0.15 Ohm
+R:C9_g C9_b 0 R=1e-6 Ohm
+MLIN2:TL3 n9 nf Subst="MSub1" W=1.0800 mm L=1.0000 mm Wall1=1.0E+30 mil Wall2=1.0E+30 mil Mod=1
+MLIN2:TLF nf nc3 Subst="MSub1" W=0.5000 mm L=2.3551 mm Wall1=1.0E+30 mil Wall2=1.0E+30 mil Mod=1
+C:C3 nc3 C3_a C=47 pF
+L:C3_esl C3_a C3_b L=0.45 nH R=0.15 Ohm
+R:C3_g C3_b 0 R=1e-6 Ohm
+MLIN2:TL4 nf n13 Subst="MSub1" W=1.0800 mm L=0.6000 mm Wall1=1.0E+30 mil Wall2=1.0E+30 mil Mod=1
+C:C13 n13 C13_a C=15 pF
+L:C13_esl C13_a C13_b L=0.3 nH R=0.15 Ohm
+R:C13_j C13_b n7 R=1e-6 Ohm
+C:C7 n7 C7_a C=2.4 pF
+L:C7_esl C7_a C7_b L=0.45 nH R=0.15 Ohm
+R:C7_g C7_b 0 R=1e-6 Ohm
+L:L1 n7 nl L=1.2 nH R=1.2315 Ohm
+MLIN2:TL5 nl out Subst="MSub1" W=1.0800 mm L=1.0000 mm Wall1=1.0E+30 mil Wall2=1.0E+30 mil Mod=1
+C:C6 out C6_a C=0.75 pF
+L:C6_esl C6_a C6_b L=0.45 nH R=0.15 Ohm
+R:C6_g C6_b 0 R=1e-6 Ohm
+S_Param:SP1 CalcS=yes CalcY=no CalcZ=no GroupDelayAperture=1e-4 FreqConversion=no FreqConversionPort=1 StatusLevel=2 CalcNoise=no SortNoise=0 BandwidthForNoise=1.0 Hz DevOpPtLevel=0 SPSS_WSP=yes \
+SweepVar="freq" SweepPlan="SP1_stim" OutputPlan="SP1_Output"
+SweepPlan: SP1_stim Start=2.0 GHz Stop=8.0 GHz Step=0.05 GHz
+OutputPlan:SP1_Output \
+      Type="Output" \
+      UseEquationNestLevel=yes \
+      EquationNestLevel=2 \
+      UseSavedEquationNestLevel=yes \
+      SavedEquationNestLevel=2

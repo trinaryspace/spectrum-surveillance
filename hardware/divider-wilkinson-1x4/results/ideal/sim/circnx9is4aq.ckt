@@ -1,0 +1,69 @@
+; ads-agent netlist for "wilkinson_tree_ideal"
+Options ResourceUsage=yes UseNutmegFormat=no EnableOptim=no TopDesignName="wilkinson_tree_ideal" DcopOutputNodeVoltages=yes DcopOutputPinCurrents=yes DcopOutputAllSweepPoints=no DcopOutputDcopType=0
+
+
+Port:Term1  p1 0 Num=1 Z=50 Noise=yes
+Port:Term2  pd2o 0 Num=2 Z=50 Noise=yes
+Port:Term3  pd3o 0 Num=3 Z=50 Noise=yes
+Port:Term4  pd4o 0 Num=4 Z=50 Noise=yes
+Port:Term5  pd5o 0 Num=5 Z=50 Noise=yes
+TLIN:TL1  p1 n_x_a1 Z=88.2997848208 Ohm E=90 F=3400000000 Hz
+TLIN:TL2  n_x_a1 n_x_a2 Z=77.985386287 Ohm E=90 F=3400000000 Hz
+TLIN:TL3  n_x_a2 n_x_a3 Z=66.5632683172 Ohm E=90 F=3400000000 Hz
+TLIN:TL4  n_x_a3 n_oa Z=55.0480597958 Ohm E=90 F=3400000000 Hz
+TLIN:TL5  p1 n_x_b1 Z=88.2997848208 Ohm E=90 F=3400000000 Hz
+TLIN:TL6  n_x_b1 n_x_b2 Z=77.985386287 Ohm E=90 F=3400000000 Hz
+TLIN:TL7  n_x_b2 n_x_b3 Z=66.5632683172 Ohm E=90 F=3400000000 Hz
+TLIN:TL8  n_x_b3 n_ob Z=55.0480597958 Ohm E=90 F=3400000000 Hz
+R:R9  n_x_a1 n_x_b1 R=124.235326815 Ohm
+R:R10  n_x_a2 n_x_b2 R=268.408004733 Ohm
+R:R11  n_x_a3 n_x_b3 R=537.091670169 Ohm
+R:R12  n_oa n_ob R=272.138158369 Ohm
+TLIN:TL13  n_oa n_ia Z=43.0031101355 Ohm E=90 F=3400000000 Hz
+TLIN:TL14  n_ia n_xa_a1 Z=76.902528544 Ohm E=90 F=3400000000 Hz
+TLIN:TL15  n_xa_a1 n_xa_a2 Z=66.5999459724 Ohm E=90 F=3400000000 Hz
+TLIN:TL16  n_xa_a2 n_xa_a3 Z=59.7679775879 Ohm E=90 F=3400000000 Hz
+TLIN:TL17  n_xa_a3 p2 Z=54.4898140924 Ohm E=90 F=3400000000 Hz
+TLIN:TL18  n_ia n_xa_b1 Z=76.902528544 Ohm E=90 F=3400000000 Hz
+TLIN:TL19  n_xa_b1 n_xa_b2 Z=66.5999459724 Ohm E=90 F=3400000000 Hz
+TLIN:TL20  n_xa_b2 n_xa_b3 Z=59.7679775879 Ohm E=90 F=3400000000 Hz
+TLIN:TL21  n_xa_b3 p3 Z=54.4898140924 Ohm E=90 F=3400000000 Hz
+R:R22  n_xa_a1 n_xa_b1 R=132.106861413 Ohm
+R:R23  n_xa_a2 n_xa_b2 R=203.748096811 Ohm
+R:R24  n_xa_a3 n_xa_b3 R=266.072710594 Ohm
+R:R25  p2 p3 R=228.961227049 Ohm
+TLIN:TL26  n_ob n_ib Z=43.0031101355 Ohm E=90 F=3400000000 Hz
+TLIN:TL27  n_ib n_xb_a1 Z=76.902528544 Ohm E=90 F=3400000000 Hz
+TLIN:TL28  n_xb_a1 n_xb_a2 Z=66.5999459724 Ohm E=90 F=3400000000 Hz
+TLIN:TL29  n_xb_a2 n_xb_a3 Z=59.7679775879 Ohm E=90 F=3400000000 Hz
+TLIN:TL30  n_xb_a3 p4 Z=54.4898140924 Ohm E=90 F=3400000000 Hz
+TLIN:TL31  n_ib n_xb_b1 Z=76.902528544 Ohm E=90 F=3400000000 Hz
+TLIN:TL32  n_xb_b1 n_xb_b2 Z=66.5999459724 Ohm E=90 F=3400000000 Hz
+TLIN:TL33  n_xb_b2 n_xb_b3 Z=59.7679775879 Ohm E=90 F=3400000000 Hz
+TLIN:TL34  n_xb_b3 p5 Z=54.4898140924 Ohm E=90 F=3400000000 Hz
+R:R35  n_xb_a1 n_xb_b1 R=132.106861413 Ohm
+R:R36  n_xb_a2 n_xb_b2 R=203.748096811 Ohm
+R:R37  n_xb_a3 n_xb_b3 R=266.072710594 Ohm
+R:R38  p4 p5 R=228.961227049 Ohm
+R:PadRsh2_1  p2 0 R=150 Ohm
+R:PadRse2  p2 pd2o R=37.4 Ohm
+R:PadRsh2_2  pd2o 0 R=150 Ohm
+R:PadRsh3_1  p3 0 R=150 Ohm
+R:PadRse3  p3 pd3o R=37.4 Ohm
+R:PadRsh3_2  pd3o 0 R=150 Ohm
+R:PadRsh4_1  p4 0 R=150 Ohm
+R:PadRse4  p4 pd4o R=37.4 Ohm
+R:PadRsh4_2  pd4o 0 R=150 Ohm
+R:PadRsh5_1  p5 0 R=150 Ohm
+R:PadRse5  p5 pd5o R=37.4 Ohm
+R:PadRsh5_2  pd5o 0 R=150 Ohm
+
+S_Param:SP1 CalcS=yes CalcY=no CalcZ=no GroupDelayAperture=1e-4 FreqConversion=no FreqConversionPort=1 StatusLevel=2 CalcNoise=no SortNoise=0 BandwidthForNoise=1.0 Hz DevOpPtLevel=0 SPSS_WSP=yes \
+SweepVar="freq" SweepPlan="SP1_stim" OutputPlan="SP1_Output" 
+SweepPlan: SP1_stim Start=100000000 Stop=8000000000 Step=10000000 
+OutputPlan:SP1_Output \
+      Type="Output" \
+      UseEquationNestLevel=yes \
+      EquationNestLevel=2 \
+      UseSavedEquationNestLevel=yes \
+      SavedEquationNestLevel=2

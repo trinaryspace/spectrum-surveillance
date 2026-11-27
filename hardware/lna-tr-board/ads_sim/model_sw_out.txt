@@ -1,0 +1,63 @@
+
+Switch alone, RFC-RF1 on (Qorvo de-embedded data, VDD 5.5 V)
+  GHz       0.4    1.0    2.0    2.4    3.0    4.0    5.0    6.0    8.0
+  S21 dB  -0.56  -0.62  -0.77  -0.85  -0.94  -0.94  -1.13  -1.72  -2.41
+  S11 dB -28.71 -27.51 -22.62 -18.65 -15.12 -13.61 -14.62 -11.38  -7.92
+  S22 dB -27.96 -26.71 -20.90 -18.34 -17.89 -21.41 -16.76 -10.40  -9.02
+
+A) LNA board without switches (previous revision, as drawn)
+  GHz       0.4    1.0    2.0    2.4    3.0    4.0    5.0    6.0    8.0
+  S21 dB  24.01  22.52  19.22  17.96  16.54  14.55  13.03  11.74   9.73
+  S11 dB  -7.66  -9.87 -13.25 -14.53 -15.81 -17.11 -16.09 -14.50 -11.83
+  S22 dB  -9.13  -8.62  -7.28  -6.92  -6.73  -6.94  -7.17  -7.03  -5.44
+  K        1.05   1.13   1.29   1.37   1.39   1.43   1.42   1.40   1.24
+  mu       1.24   1.31   1.31   1.32   1.30   1.30   1.29   1.26   1.12
+  min mu = 1.018 at 0.01 GHz, min mu' = 1.059 at 0.01 GHz  (10 MHz - 8 GHz)
+
+B) RECEIVE: antenna J1 -> radio J2 through both switches and the LNA
+  GHz       0.4    1.0    2.0    2.4    3.0    4.0    5.0    6.0    8.0
+  S21 dB  23.07  21.50  17.65  16.10  14.52  12.58  10.90   7.92   1.37
+  S11 dB  -8.54 -12.13 -14.12 -13.29 -13.18 -18.98 -23.45  -8.48  -3.79
+  S22 dB  -9.94  -9.32  -8.70  -7.59  -6.08  -5.80  -7.55 -11.58  -4.20
+  K        1.16   1.31   1.78   1.97   1.97   2.03   2.31   3.26   4.16
+  mu       1.47   1.50   1.67   1.63   1.49   1.45   1.64   2.23   1.38
+  min mu = 1.063 at 0.01 GHz, min mu' = 1.074 at 0.01 GHz  (10 MHz - 8 GHz)
+
+B2) same, paddle vias under U1 left out (Lg = 0.174 nH)
+  GHz       0.4    1.0    2.0    2.4    3.0    4.0    5.0    6.0    8.0
+  S21 dB  22.84  20.79  16.43  14.78  13.11  11.22   9.68   7.49   1.23
+  S11 dB  -8.96 -12.70 -14.77 -13.12 -11.76 -12.96 -16.14  -9.31  -4.26
+  S22 dB  -9.12  -7.92  -7.43  -6.57  -5.22  -4.84  -6.21 -11.24  -4.21
+  K        1.17   1.32   1.83   2.01   1.95   1.87   2.06   2.61   3.29
+  mu       1.39   1.39   1.59   1.56   1.43   1.36   1.49   1.96   1.34
+  min mu = 1.063 at 0.01 GHz, min mu' = 1.074 at 0.01 GHz  (10 MHz - 8 GHz)
+
+B3) same as B, RFC necks 0.6 mm instead of 1.5 mm (not buildable: shows what the long neck costs)
+  GHz       0.4    1.0    2.0    2.4    3.0    4.0    5.0    6.0    8.0
+  S21 dB  23.06  21.44  17.52  16.00  14.54  12.81  11.18   8.31   2.63
+  S11 dB  -8.46 -11.43 -13.67 -13.33 -14.25 -26.18 -17.86  -9.31  -4.99
+  S22 dB  -9.97  -8.99  -7.85  -6.98  -5.97  -6.65  -9.84 -15.50  -5.10
+  K        1.16   1.31   1.78   1.97   1.97   2.03   2.30   3.25   4.12
+  mu       1.48   1.49   1.61   1.58   1.48   1.50   1.83   2.82   1.48
+  min mu = 1.063 at 0.01 GHz, min mu' = 1.074 at 0.01 GHz  (10 MHz - 8 GHz)
+
+C) TRANSMIT: from PA output J4 -> antenna J1
+  GHz       0.4    1.0    2.0    2.4    3.0    4.0    5.0    6.0    8.0
+  S21 dB  -0.55  -0.60  -0.72  -0.78  -0.86  -0.88  -1.22  -2.34  -3.52
+  S11 dB -27.36 -25.13 -30.97 -33.27 -37.36 -35.58 -17.02  -9.62  -7.31
+  S22 dB -29.48 -30.75 -30.49 -26.90 -21.26 -17.79 -14.41  -8.52  -5.13
+
+Receive noise figure estimate (dB) = vendor LNA NF + loss ahead of the LNA (switch, necks, lines)
+    0.4 GHz: input network loss 0.56 dB -> NF about 1.1 dB (was 0.50 without the switch)
+    1.0 GHz: input network loss 0.61 dB -> NF about 1.1 dB (was 0.52 without the switch)
+    2.0 GHz: input network loss 0.74 dB -> NF about 1.2 dB (was 0.49 without the switch)
+    2.4 GHz: input network loss 0.82 dB -> NF about 1.4 dB (was 0.57 without the switch)
+    4.0 GHz: input network loss 0.92 dB -> NF about 1.6 dB (was 0.65 without the switch)
+    6.0 GHz: input network loss 2.25 dB -> NF about 3.2 dB (was 0.95 without the switch)
+
+Transmit mode (both switches on the PA path), +30 dBm from the PA:
+   2.40 GHz: TX loss J4-J1 0.78 dB, return loss at J4 33.3 dB | PA port to LNA port isolation 56 dB -> -26 dBm at the LNA input
+             loop PA -> U2 leak -> LNA (if left ON, 18.0 dB) -> U3 leak -> PA (33 dB assumed): -61 dB
+   2.50 GHz: TX loss J4-J1 0.80 dB, return loss at J4 33.8 dB | PA port to LNA port isolation 55 dB -> -25 dBm at the LNA input
+             loop PA -> U2 leak -> LNA (if left ON, 17.7 dB) -> U3 leak -> PA (33 dB assumed): -59 dB
+   worst switch isolation 0.4-8 GHz: 17 dB at 8.0 GHz

@@ -1,0 +1,34 @@
+
+hpeesofsim (*) 635.shp Oct 26 2025, MINT version 5
+    (64-bit windows built: Mon Oct 27, 2025 05:08:04 +0000)
+
+***** Simulation started at Wed Nov 11 20:04:26 2026
+      Running on host: "LAPTOP-FUBJP63C"
+      In Directory: "C:\Users\afpim\Repos\Spectrum_Surveillance_RF\Wideband_LNA\ads_sim\runs\innet"
+      Process ID: 46420
+
+Parsing the netlist ...
+Flattening the netlist ...
+
+SP SP1[1] <circcdlsdpck.ckt>   freq=(400 MHz->10 GHz)
+
+Warning detected by hpeesofsim during SP analysis `SP1'.
+    The global circuit temperature (25 C or 298.15 K) does not equal the
+    IEEE standard noise temperature (16.85 C or 290 K) in the noise
+    analysis `SP1'. As a result, the signal-to-noise ratio loss at the
+    the circuit temperature and the noise figure, defined and calculated
+    at the standard noise temperature, might not agree for a passive
+    circuit. To eliminate this possible discrepancy, set the Temp parameter
+    on the Options item to 16.85 C.
+
+
+Checking for unresolved variables ...
+Flushing data (please wait) ...
+     ... data flush done.
+
+Resource usage:
+  Total stopwatch time     =     1.16 seconds.
+
+
+***** Simulation finished at Wed Nov 11 20:04:27 2026
+

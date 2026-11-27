@@ -1,0 +1,37 @@
+hpeesofsim terminated due to an error.
+NT version 5
+    (64-bit windows built: Mon Oct 27, 2025 05:08:04 +0000)
+
+***** Simulation started at Wed Nov 11 20:00:35 2026
+      Running on host: "LAPTOP-FUBJP63C"
+      In Directory: "C:\Users\afpim\Repos\Spectrum_Surveillance_RF\Wideband_LNA\ads_sim\runs\via_5"
+      Process ID: 39980
+
+Parsing the netlist ...
+Flattening the netlist ...
+
+SP SP1[1] <circjxvlk4j3.ckt>   freq=(500 MHz->10 GHz)
+
+Warning detected by hpeesofsim during SP analysis 'SP1'.
+    Value(0.000250) <= MinLegalValue(0.000000) OR Value >= MaxLegalValue(0.000250) for 'T' in `V1'
+
+
+
+Error detected by hpeesofsim during SP analysis 'SP1'.
+    Fatal error occurred while evaluating model `VIAGND', instance `V1'.
+
+
+
+
+-------------------------------------------------------------------------------
+Simulation finished with errors.
+-------------------------------------------------------------------------------
+Flushing data (please wait) ...
+     ... data flush done.
+
+Resource usage:
+  Total stopwatch time     =     1.28 seconds.
+
+
+***** Simulation finished at Wed Nov 11 20:00:36 2026
+

@@ -1,0 +1,17 @@
+x_mm_from_left,y_mm_from_top,purpose,drill_mm,wire_mm
+11.05,7.47,U1 ground strap north,0.6,0.5
+12.15,7.47,U1 ground strap north,0.6,0.5
+11.05,10.92,U1 ground strap south,0.6,0.5
+12.15,10.92,U1 ground strap south,0.6,0.5
+11.60,8.85,U1 paddle - UNDER the package - solder the wire flush before fitting U1,0.4,0.3
+11.60,9.55,U1 paddle - UNDER the package - solder the wire flush before fitting U1,0.4,0.3
+1.44,7.97,J1 U.FL ground,0.6,0.5
+4.84,6.87,J1 U.FL ground,0.6,0.5
+1.44,10.92,J1 U.FL ground,0.6,0.5
+4.84,12.03,J1 U.FL ground,0.6,0.5
+22.26,7.97,J2 U.FL ground,0.6,0.5
+18.86,6.87,J2 U.FL ground,0.6,0.5
+22.26,10.92,J2 U.FL ground,0.6,0.5
+18.86,12.03,J2 U.FL ground,0.6,0.5
+16.20,7.45,C3 (RF ground of the bias choke),0.6,0.5
+16.20,6.35,C3 (RF ground of the bias choke),0.6,0.5

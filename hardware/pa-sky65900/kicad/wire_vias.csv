@@ -1,0 +1,29 @@
+x_mm_from_left,y_mm_from_top,purpose
+13.60,5.90,U1 top ground pins 13-16
+1.30,8.45,J2 U.FL ground
+4.70,7.34,J2 U.FL ground
+1.30,11.40,J2 U.FL ground
+4.70,12.51,J2 U.FL ground
+7.30,7.72,input line stitching
+7.30,12.12,input line stitching
+16.05,11.75,C8
+17.25,11.75,C8
+17.25,7.45,C9
+18.45,7.45,C9
+20.75,12.25,C3 (RF ground of feed stub)
+20.75,13.35,C3 (RF ground of feed stub)
+21.50,15.50,C1 bulk
+20.85,7.45,C7
+22.05,7.45,C7
+23.85,11.75,C6
+25.05,11.75,C6
+30.40,8.12,J1 U.FL ground
+27.00,7.02,J1 U.FL ground
+30.40,11.07,J1 U.FL ground
+27.00,12.18,J1 U.FL ground
+7.85,14.35,C14/C10 (DNI positions)
+11.06,18.30,VDET filter ground
+16.80,14.80,C15 (DNI position)
+16.80,17.80,C11
+13.60,19.10,ground strip between VDET and VCC2 traces
+8.00,5.80,R9/C4

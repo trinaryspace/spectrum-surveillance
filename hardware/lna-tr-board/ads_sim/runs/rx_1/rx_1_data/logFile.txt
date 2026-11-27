@@ -1,0 +1,21 @@
+
+hpeesofsim (*) 635.shp Oct 26 2025, MINT version 5
+    (64-bit windows built: Mon Oct 27, 2025 05:08:04 +0000)
+
+***** Simulation started at Wed Nov 11 21:18:39 2026
+      Running on host: "LAPTOP-FUBJP63C"
+      In Directory: "C:\Users\afpim\Repos\Spectrum_Surveillance_RF\Wideband_LNA\ads_sim\runs\rx_1"
+      Process ID: 45996
+
+Parsing the netlist ...
+Flattening the netlist ...
+
+SP SP1[1] <circt_igj4xr.ckt>   freq=(10 MHz->8 GHz)
+
+Checking for unresolved variables ...
+Flushing data (please wait) ...
+     ... data flush done.
+
+Resource usage:
+  Total stopwatch time     =     1.15 seconds.
+

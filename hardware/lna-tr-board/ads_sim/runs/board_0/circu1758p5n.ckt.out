@@ -1,0 +1,29 @@
+hpeesofsim terminated due to an error.
+NT version 5
+    (64-bit windows built: Mon Oct 27, 2025 05:08:04 +0000)
+
+***** Simulation started at Wed Nov 11 20:01:41 2026
+      Running on host: "LAPTOP-FUBJP63C"
+      In Directory: "C:\Users\afpim\Repos\Spectrum_Surveillance_RF\Wideband_LNA\ads_sim\runs\board_0"
+      Process ID: 44092
+
+Parsing the netlist ...
+Flattening the netlist ...
+
+Error detected by hpeesofsim in device `L1_rv' during circuit set up.
+    Improper frequency dependence in resistor parameter.
+    Use the Y_Port, Z_Port or S_Port device instead.
+
+
+-------------------------------------------------------------------------------
+Simulation finished with errors.
+-------------------------------------------------------------------------------
+Flushing data (please wait) ...
+     ... data flush done.
+
+Resource usage:
+  Total stopwatch time     =     1.17 seconds.
+
+
+***** Simulation finished at Wed Nov 11 20:01:41 2026
+
