@@ -47,6 +47,26 @@ on the hardware AGC and records report `gain_idx` -1.
 Other build options are in `Kconfig` (gain at boot, filter, burst length, boot survey range,
 ISM centres, TDD band and bursts, duty margin). Pass them as `-DCONFIG_APP_...=...`.
 
+
+## Boards
+
+| Board | Build target | Records port | Logs / flashing |
+| --- | --- | --- | --- |
+| XIAO ESP32-S3 (final) | `xiao_esp32s3/esp32s3/procpu` | USB-C (CDC-ACM 2fe3:0005) | UART0 on D6/D7; flash via BOOT+RESET or `USJ` |
+| ESP32-S3-DevKitC-1 N16R8 (bench) | `esp32s3_devkitc/esp32s3/procpu` | the "USB" connector (CDC-ACM 2fe3:0005) | the "UART" connector (CH343): logs at 115200 and normal auto-reset flashing |
+
+Same source for both; only `boards/<board>.overlay` differs. Bench build and flash of the DevKitC:
+
+```
+cd <esp-sdr west workspace>
+python -m west build --pristine -d build-dfsweep-devkitc -b esp32s3_devkitc/esp32s3/procpu <repo>/firmware/dfsweep
+esptool --chip esp32s3 -p <UART COM port> -b 921600 write_flash 0x0 build-dfsweep-devkitc/zephyr/zephyr.bin
+```
+
+First bench run (DevKitC PCB antenna, residential, US): 52 steps/s, 135 ms per cycle, no dropped lines or
+tuning errors. Against a quiet 2700-2780 MHz reference, AWS downlink and n41 sat several dB above the floor;
+PCS was near the floor (the PCB antenna is tuned for 2.4 GHz).
+
 ## Flash
 
 The app moves the USB port from the chip's USB-Serial-JTAG to the USB OTG controller, so once

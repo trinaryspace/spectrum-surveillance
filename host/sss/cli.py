@@ -174,6 +174,15 @@ def cmd_monitor(args) -> int:
             wifi.send("HOP", args.hop, args.channels)
             if recorder:
                 recorder.meta(f"sent wifi HOP,{args.hop},{args.channels}")
+    if args.cell_scan:
+        parts = args.cell_scan.split(":")
+        cells = [src for rx, src in sources.items() if rx.startswith("cell")]
+        if not cells:
+            console.print("[yellow]--cell-scan given but no cell board found[/]")
+        for src in cells:
+            src.send("SCAN", *parts)
+            if recorder:
+                recorder.meta(f"sent {src.info.rx_id} SCAN,{','.join(parts)}")
 
     footer = f"recording to {recorder.path}" if recorder else "not recording"
     footer += "   Ctrl-C to quit"
@@ -317,6 +326,8 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("--data", help="recording directory (default: <repo>/data or $SSS_DATA)")
     sp.add_argument("--hop", type=int, metavar="MS", help="send HOP,<MS>,<channels> to the wifi board at start")
     sp.add_argument("--channels", default="ALL", help="ALL, 24, 5 or a list like 1:6:11 (with --hop)")
+    sp.add_argument("--cell-scan", metavar="LO:HI[:STEP]",
+                    help="send SCAN,<LO>,<HI>[,<STEP>] (MHz) to cell boards at start, e.g. 1920:2700:40")
     sp.add_argument("--duration", type=float, help="exit after S seconds (non-interactive runs)")
     sp.add_argument("--fake", action="store_true", help=argparse.SUPPRESS)
     sp.set_defaults(fn=cmd_monitor)

@@ -11,6 +11,7 @@ from rich.text import Text
 
 from .emitters import EmitterTable
 from .pipeline import NS, Pipeline
+from .spectrum import Spectrum
 
 _COUNTER_KEYS = ("odrop", "qdrop", "aggfull", "rx", "heap")
 
@@ -100,7 +101,8 @@ def emitter_tables(table: EmitterTable, now_ns: int, rows: int = 25) -> list[Tab
 
 
 def monitor_view(pipe: Pipeline, now_ns: int, rows: int = 25, footer: str = "") -> Group:
-    parts = [board_panels(pipe, now_ns), *emitter_tables(pipe.table, now_ns, rows)]
+    parts = [board_panels(pipe, now_ns), *emitter_tables(pipe.table, now_ns, rows),
+             *spectrum_tables(pipe.spectrum, now_ns)]
     if footer:
         parts.append(Text(footer, style="dim"))
     return Group(*parts)
@@ -118,4 +120,43 @@ def summary_view(pipe: Pipeline, rows: int = 25) -> Group:
     for rx_id in sorted(pipe.boards):
         b = pipe.boards[rx_id]
         t.add_row(rx_id, *(str(b.records.get(ty, 0)) for ty in types), str(b.logs), str(b.malformed), str(b.lines))
-    return Group(t, board_panels(pipe, pipe.now_ns), *emitter_tables(pipe.table, pipe.now_ns, rows))
+    return Group(t, board_panels(pipe, pipe.now_ns), *emitter_tables(pipe.table, pipe.now_ns, rows),
+                 *spectrum_tables(pipe.spectrum, pipe.now_ns))
+
+
+_SPARK = " ▁▂▃▄▅▆▇█"
+
+
+def spectrum_tables(spec: Spectrum, now_ns: int) -> list:
+    """One row per band: a sparkline of 5 MHz blocks (height = dB above the noise floor, 0-16 dB)."""
+    rows, floor = spec.band_rows(now_ns)
+    out = []
+    if rows:
+        t = Table(title=f"Band power (cell / ISM)   floor {floor:.1f} dBFS, bars = dB above floor, 5 MHz each",
+                  title_justify="left", expand=False)
+        for col, j in (("band", "left"), ("MHz", "left"), ("level above floor", "left"), ("median", "right"),
+                       ("strongest", "right"), ("at MHz", "right"), ("peak", "right"), ("duty", "right"),
+                       ("seen", "right")):
+            t.add_column(col, justify=j)
+        for r in rows:
+            spark = Text()
+            for _, above in r["blocks"]:
+                if above is None:
+                    spark.append("·", style="dim")
+                    continue
+                k = max(0, min(len(_SPARK) - 1, int(round(above / 2))))
+                style = "red" if above >= 12 else "yellow" if above >= 6 else "green"
+                spark.append(_SPARK[k] if k else "_", style=style)
+            t.add_row(r["name"], f"{r['lo']}-{r['hi']}", spark, f"{r['median']:.1f}", f"{r['best']:.1f}",
+                      str(r["best_f"]), f"{r['peak']:.1f}", f"{100 * r['duty']:.0f}%", f"{100 * r['coverage']:.0f}%")
+        out.append(t)
+    fresh_c = [c for c in spec.carriers.values() if now_ns - c.last_ns <= spec.stale_ns]
+    if fresh_c:
+        c_t = Table(title=f"Carriers ({len(fresh_c)})", title_justify="left", expand=False)
+        for col in ("centre MHz", "width MHz", "power dBFS", "gain", "clipped", "age"):
+            c_t.add_column(col, justify="right")
+        for c in sorted(fresh_c, key=lambda c: c.f_khz):
+            c_t.add_row(f"{c.f_khz / 1000:.1f}", f"{c.bw_khz / 1000:.1f}", f"{c.p_dbfs:.1f}", str(c.gain_idx),
+                        "yes" if c.clipped else "", _age(now_ns, c.last_ns))
+        out.append(c_t)
+    return out

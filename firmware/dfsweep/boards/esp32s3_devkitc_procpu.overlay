@@ -1,0 +1,28 @@
+/*
+ * SPDX-License-Identifier: GPL-3.0-or-later
+ *
+ * ESP32-S3-DevKitC-1 (N16R8: 16 MB flash, 8 MB PSRAM).
+ * Records: the board's "USB" port (native USB, GPIO19/20), CDC-ACM.
+ * Logs and printk: UART0, which is the board's "UART" port (CH343 bridge), also used for flashing.
+ */
+
+/ {
+	chosen {
+		zephyr,console = &uart0;
+		zephyr,shell-uart = &uart0;
+	};
+};
+
+&psram0 {
+	size = <DT_SIZE_M(8)>;
+};
+
+zephyr_udc0: &usb_otg {
+	status = "okay";
+
+	/* Records out, commands in (docs/protocol.md). */
+	cdc_acm_uart0: cdc_acm_uart0 {
+		compatible = "zephyr,cdc-acm-uart";
+		label = "ESP-SDR dfsweep";
+	};
+};

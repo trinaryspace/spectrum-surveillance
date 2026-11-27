@@ -20,7 +20,9 @@ from .clock import ClockFit
 from .emitters import EmitterTable
 from .proto import (DETECTIONS, Ack, Channel, Counters, Encoder, Err, Hello, ProtoError, Ssid, Tick,
                     parse_strict)
+from .proto import Carrier, IsmBins
 from .record import META
+from .spectrum import Spectrum
 
 NS = 1_000_000_000
 
@@ -80,6 +82,7 @@ class Pipeline:
     def __init__(self, table: EmitterTable | None = None, angle_source: AngleSource | None = None,
                  use_clock: bool = True):
         self.table = table if table is not None else EmitterTable()
+        self.spectrum = Spectrum()
         self.boards: dict[str, BoardState] = {}
         self.angle_source = angle_source
         self.detection_sinks: list[DetectionSink] = []
@@ -125,6 +128,8 @@ class Pipeline:
             b.replies.append(rec)
         elif isinstance(rec, Ssid):
             self.table.update(rec, host_ns)
+        elif isinstance(rec, (IsmBins, Carrier)):
+            self.spectrum.update(rec, host_ns)
         elif isinstance(rec, Encoder) and self.angle_source is not None:
             self.angle_source.feed(rx_id, rec, host_ns)
 
