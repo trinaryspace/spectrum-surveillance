@@ -26,6 +26,8 @@ class TimelineRow:
     ch_busy: dict = field(default_factory=dict)
     bt_gap: float | None = None
     x_bt_gap: float | None = None
+    bt_masked_s: int = 0
+    bt_masked_ch: int | None = None
     n41_duty: float | None = None
     x_n41: float | None = None
     n41_peak: float | None = None
@@ -50,6 +52,8 @@ def format_row(r: TimelineRow) -> str:
     marks = ("[" + " ".join(r.marks) + "] ") if r.marks else ""
     ism = "/".join(pct(r.ch_busy.get(c)) for c in (1, 6, 11))
     bt = "-" if r.bt_gap is None else f"{100 * r.bt_gap:.1f}%"
+    if r.bt_masked_s:
+        bt += f" (ch{r.bt_masked_ch} surge {r.bt_masked_s}s out)"
     n41 = "-" if r.n41_duty is None else f"{100 * r.n41_duty:.1f}%"
     pk = "-" if r.n41_peak is None else f"{r.n41_peak:.0f}"
     wifi = "; ".join(_tx_text(w) for w in r.wifi)
@@ -79,6 +83,7 @@ def timeline(lines: Iterable[tuple[int, str, str]], step_s: float = 10.0, top: i
         if sp is not None:
             r.ch_busy = sp.ch_busy
             r.bt_gap, r.x_bt_gap = sp.bt_gap, sp.x_bt_gap
+            r.bt_masked_s, r.bt_masked_ch = sp.bt_gap_masked_s, sp.bt_gap_masked_ch
             r.n41_duty, r.x_n41, r.n41_peak = sp.n41_duty, sp.x_n41, sp.n41_peak
         return r
 

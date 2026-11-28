@@ -202,6 +202,8 @@ def activity_lines(act: Activity, now_ns: int) -> list[Text]:
     ism.append(f"| BT gap {'-' if bt is None else f'{100 * bt:.1f}%'} ")
     ism.append(fmt_x(sp.x_bt_gap), style=_x_style(sp.x_bt_gap))
     ism.append(f" ({sp.bt_gap_bins} quiet bins{base})", style="dim")
+    if sp.bt_gap_masked_s:
+        ism.append(f" {sp.bt_gap_masked_s} s left out: Wi-Fi ch{sp.bt_gap_masked_ch} surge", style="yellow")
     n41 = Text("n41 2496-2690  ")
     n41.append(f"duty {'-' if sp.n41_duty is None else f'{100 * sp.n41_duty:.1f}%'} ")
     n41.append(fmt_x(sp.x_n41), style=_x_style(sp.x_n41))

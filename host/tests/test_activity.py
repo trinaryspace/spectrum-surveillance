@@ -172,3 +172,35 @@ def test_control_frames_show_traffic_the_data_frames_hide():
     assert r.data_bps == 0 and r.ctl_fps == pytest.approx(200, rel=0.1)
     assert r.x is not None and r.x > 50
     assert r.label == f"client of {AP}"
+
+
+def test_bt_gap_ignores_seconds_when_a_wifi_channel_surges():
+    """A phone uploading next to the antenna lifts the whole ISM band with its channel (bench,
+    2026-11-28): that must not read as Classic Bluetooth. A real BT rise without a surge still does."""
+    def ism(t_ns, wifi_duty, rest_duty):
+        duty = [wifi_duty if 2427 <= f < 2447 else rest_duty for f in range(2400, 2484)]
+        levels = [-45.0 if 2427 <= f < 2447 else -56.0 for f in range(2400, 2484)]
+        return [_e(t_ns, 2400 + i, levels[i:i + 21], duty[i:i + 21]) for i in range(0, 84, 21)]
+
+    act = Activity(window_s=15, baseline_s=300)
+    t = 0
+    while t < 300 * NS:                                    # idle: ch 6 at 10%, rest at 2%
+        for e in ism(t, 0.10, 0.02):
+            act.feed("cell-hi", e, t)
+        t += 300 * MS
+    end = t + 15 * NS
+    while t < end:                                         # upload: ch 6 at 90%, rest lifted to 70%
+        for e in ism(t, 0.90, 0.70):
+            act.feed("cell-hi", e, t)
+        t += 300 * MS
+    sp = act.spectrum(t)
+    assert sp.bt_gap_masked_ch == 6 and sp.bt_gap_masked_s >= 14
+    assert sp.bt_gap is None or sp.x_bt_gap < 2
+
+    end = t + 30 * NS
+    while t < end:                                         # then a speaker: rest at 12%, Wi-Fi idle
+        for e in ism(t, 0.12, 0.12):
+            act.feed("cell-hi", e, t)
+        t += 300 * MS
+    sp = act.spectrum(t)
+    assert sp.bt_gap_masked_s == 0 and sp.x_bt_gap > 4

@@ -61,3 +61,14 @@ def test_send_startup_mirrors_monitor_options():
     args = argparse.Namespace(ahop=None, hop=None, wifi_ch=149, channels="ALL",
                               cell_gain=None, cell_duty=None, cell_scan=None)
     assert send_startup(args, sources, None) == ["wifi CH,149"]
+
+
+def test_second_server_on_same_port_is_refused():
+    # Windows' default SO_REUSEADDR let a second `sss serve` share the port while the first answered.
+    a = LiveServer({}, None, host="127.0.0.1", port=0)
+    try:
+        port = a.httpd.server_address[1]
+        with pytest.raises(OSError):
+            LiveServer({}, None, host="127.0.0.1", port=port)
+    finally:
+        a.httpd.server_close()

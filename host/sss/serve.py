@@ -20,6 +20,18 @@ from .record import META, Recorder
 from .report import Binner, page_html
 
 
+class _ExclusiveServer(ThreadingHTTPServer):
+    """Refuses a port another server holds. Python's default (SO_REUSEADDR) on Windows lets a second
+    `sss serve` bind the same port silently while the first one keeps answering the page."""
+    allow_reuse_address = False
+
+    def server_bind(self):
+        import socket
+        if hasattr(socket, "SO_EXCLUSIVEADDRUSE"):
+            self.socket.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+        super().server_bind()
+
+
 class LiveServer:
     """Boards -> recorder + rolling Binner; an HTTP server in a thread. start() / run_until() / stop()."""
 
@@ -41,7 +53,7 @@ class LiveServer:
         self.stop_ev = threading.Event()
         self.threads = [threading.Thread(target=s.run, args=(self.q, self.stop_ev), daemon=True, name=f"rx-{rx}")
                         for rx, s in sources.items()]
-        self.httpd = ThreadingHTTPServer((host, port), self._handler())
+        self.httpd = _ExclusiveServer((host, port), self._handler())
         self.httpd.daemon_threads = True
         self.http_thread = threading.Thread(target=self.httpd.serve_forever, daemon=True, name="http")
 
@@ -152,7 +164,7 @@ class LiveServer:
 
 
 def cmd_serve(args) -> int:
-    from .cli import _CHANNELS_RE, _open_sources, console
+    from .cli import _CHANNELS_RE, _keys_pressed, _open_sources, console
     if not _CHANNELS_RE.match(args.channels):
         console.print("[red]--channels must be ALL, 24, 5 or a list like 1:6:11[/]")
         return 2
@@ -162,15 +174,32 @@ def cmd_serve(args) -> int:
         return 1
     record = args.record if args.record is not None else not args.fake
     recorder = Recorder(data_dir=args.data) if record else None
-    srv = LiveServer(sources, recorder, host=args.host, port=args.port, window_s=args.window, bin_s=args.bin)
+    try:
+        srv = LiveServer(sources, recorder, host=args.host, port=args.port, window_s=args.window, bin_s=args.bin)
+    except OSError as e:
+        for s in sources.values():
+            s.close()
+        if recorder:
+            recorder.close()
+            recorder.path.unlink(missing_ok=True)
+        console.print(f"[red]can't listen on {args.host}:{args.port} ({e}). Is another `sss serve` still running? "
+                      "Close it, or pick another --port.[/]")
+        return 1
     srv.start()
     srv.note_sent(send_startup(args, sources, recorder, warn=lambda m: console.print(f"[yellow]{m}[/]")))
     console.print(f"serving {srv.url}  ({'recording to ' + str(recorder.path) if recorder else 'not recording'})"
                   "   Ctrl-C to quit")
+    console.print("press 0-9 or a-z here or on the page to mark an event")
+    if args.browser and not args.duration:
+        import webbrowser
+        webbrowser.open(srv.url)
     t_end = time.monotonic() + args.duration if args.duration else None
     try:
         while not (t_end and time.monotonic() >= t_end):
-            srv.pump(0.5)
+            srv.pump(0.25)
+            for k in _keys_pressed():
+                if len(k) == 1 and k.isascii() and k.isalnum():
+                    console.print(f"mark {k} recorded at {srv.mark(k)}")
     except KeyboardInterrupt:
         pass
     finally:
@@ -205,5 +234,7 @@ def add_serve_parser(sub, probing) -> None:
     sp.add_argument("--no-auto", action="store_true",
                     help="skip auto-setup (find the strongest 2.4 GHz AP, centre an S3 ISM capture on it)")
     sp.add_argument("--duration", type=float, help="exit after S seconds")
+    sp.add_argument("--no-browser", dest="browser", action="store_false",
+                    help="don't open the page in the default browser at start")
     sp.add_argument("--fake", action="store_true", help="synthetic boards, for trying the page")
     sp.set_defaults(fn=cmd_serve)

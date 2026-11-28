@@ -44,6 +44,14 @@ DUTY_FLOOR = 0.005
 
 MAX_CREDIT_GAP_NS = 2 * NS  # no listening credited across a silence longer than this
 
+# A second in which a Wi-Fi channel is this busy, and this many times its own baseline, is left out
+# of the Bluetooth-gap measure: a strong nearby Wi-Fi transmitter (a phone uploading next to the
+# antenna) raises the busy level across the whole ISM band at once, which is exactly what Classic
+# Bluetooth hopping looks like. Seen on the bench: 56-86% busy outside the channel during uploads.
+SURGE_DUTY = 0.5
+SURGE_X = 3.0
+SURGE_BASE_FLOOR = 0.05
+
 
 def wifi_ch_centre_mhz(ch: int) -> int:
     return 2407 + 5 * ch
@@ -165,6 +173,8 @@ class SpectrumActivity:
     bt_gap: float | None            # mean duty in the quiet ISM bins (where Classic BT hopping shows)
     bt_gap_base: float | None
     bt_gap_bins: int
+    bt_gap_masked_s: int            # seconds of the window left out: a Wi-Fi channel surged (see SURGE_*)
+    bt_gap_masked_ch: int | None    # the channel that surged most
     n41_duty: float | None
     n41_duty_base: float | None
     n41_db: float | None
@@ -421,6 +431,50 @@ class Activity:
             return None, 0
         return float(d[quiet].mean()), int(quiet.sum())
 
+    def _surge_ch(self, duty: np.ndarray) -> int | None:
+        """The Wi-Fi channel (1..13) surging in this per-MHz duty, or None."""
+        best, best_d = None, 0.0
+        for ch in range(1, 14):
+            sl = self._idx(wifi_ch_centre_mhz(ch) - 10, wifi_ch_centre_mhz(ch) + 10)
+            d = _nanmean(duty[sl])
+            if d is None or d < SURGE_DUTY:
+                continue
+            base = _nanmean(self.base_duty[sl]) if self.base_duty is not None else None
+            if d >= SURGE_X * max(base or 0.0, SURGE_BASE_FLOOR) and d > best_d:
+                best, best_d = ch, d
+        return best
+
+    def _bt_gap_window(self, now_ns: int, db_ref: np.ndarray) -> tuple[float | None, int, int, int | None]:
+        """Bluetooth gap over the window's buckets, leaving out the seconds a Wi-Fi channel surged.
+        (gap, quiet bins, seconds left out, surging channel)."""
+        duty = np.zeros(self.nbins)
+        cnt = np.zeros(self.nbins)
+        lo, hi = self._bucket_key(now_ns - self.window_ns), self._bucket_key(now_ns)
+        surge = {}                              # bucket key -> surging channel (one extra each side)
+        for k in range(lo, hi + 2):
+            b = self.sb.get(k)
+            if b is not None:
+                with np.errstate(invalid="ignore", divide="ignore"):
+                    ch = self._surge_ch(np.where(b.cnt > 0, b.duty / b.cnt, np.nan))
+                if ch is not None:
+                    surge[k] = ch
+        masked, chs = 0, {}
+        for k in range(lo + 1, hi + 1):         # as _in_window: lo < k <= hi
+            b = self.sb.get(k)
+            if b is None:
+                continue
+            ch = surge.get(k) or surge.get(k - 1) or surge.get(k + 1)
+            if ch is not None:              # the edges of a surge only partly fill their second
+                masked += 1
+                chs[ch] = chs.get(ch, 0) + 1
+                continue
+            duty += b.duty
+            cnt += b.cnt
+        with np.errstate(invalid="ignore", divide="ignore"):
+            duty = np.where(cnt > 0, duty / cnt, np.nan)
+        bt, n = self._bt_gap(duty, db_ref)
+        return bt, n, masked, (max(chs, key=chs.get) if chs else None)
+
     # ------------------------------------------------------------ snapshots (baselines)
 
     def _snapshot(self, t_ns: int) -> None:
@@ -448,7 +502,7 @@ class Activity:
                 warnings.simplefilter("ignore", RuntimeWarning)
                 self.base_duty = np.nanmedian(np.stack(self.hist_duty), axis=0)
                 self.base_db = np.nanmedian(np.stack(self.hist_db), axis=0)
-            bt, _ = self._bt_gap(duty, self.base_db)
+            bt, _, _, _ = self._bt_gap_window(t_ns, self.base_db)
             self.hist_bt.append(bt)
             self.hist_n41.append(_nanmean(duty[self._idx(*N41)]))
             self.hist_n41_db.append(_nanmean(db[self._idx(*N41)]))
@@ -510,7 +564,7 @@ class Activity:
             c = wifi_ch_centre_mhz(ch)
             ch_busy[ch] = m(duty, c - 10, c + 10)
             ch_base[ch] = m(bd, c - 10, c + 10)
-        bt, nbt = self._bt_gap(duty, ref)
+        bt, nbt, nmask, mch = self._bt_gap_window(now_ns, ref)
         blocks = []
         for lo0, hi0 in (ISM, N41):
             for lo in range(lo0, hi0, BLOCK_MHZ):
@@ -522,6 +576,7 @@ class Activity:
         return SpectrumActivity(
             ism_duty=m(duty, *ISM), ism_duty_base=m(bd, *ISM), ch_busy=ch_busy, ch_busy_base=ch_base,
             bt_gap=bt, bt_gap_base=_median(self.hist_bt), bt_gap_bins=nbt,
+            bt_gap_masked_s=nmask, bt_gap_masked_ch=mch,
             n41_duty=m(duty, *N41), n41_duty_base=_median(self.hist_n41),
             n41_db=m(db, *N41), n41_db_base=_median(self.hist_n41_db),
             n41_peak=float(pk.max()) if pk.size else None, blocks=blocks)
