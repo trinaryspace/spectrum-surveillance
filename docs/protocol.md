@@ -24,7 +24,7 @@ Firmware: `firmware/common/proto`. Host: `host/sss/proto.py`. Change all three t
 | `T` | (none) | Clock heartbeat every 100 ms |
 | `ACK` | `command,args...` | A command was applied; `t_us` is when it took effect. The command name is the first field, its arguments follow, e.g. `ACK,<t>,HOP,200,ALL` |
 | `ERR` | `command,reason` | A command was rejected, or a scheduled action failed (e.g. `ERR,<t>,CH,tune-failed-149` during hopping). `reason` is one token, no commas |
-| `N` | `key=value,...` | Counters, every 5 s and in reply to `STAT`. ESP-IDF boards send `lines`, `odrop`, `cmds`, `heap`, `nohost` (lines held back while no host was reading), `rst` (ESP-IDF reset reason, 14 = power glitch); boards append their own (R1: `rx`, `qdrop`, `aggfull`, `badaddr`; R2: `adv`, `restart`) |
+| `N` | `key=value,...` | Counters, every 5 s and in reply to `STAT`. ESP-IDF boards send `lines`, `odrop`, `cmds`, `heap`, `nohost` (lines held back while no host was reading), `rst` (ESP-IDF reset reason, 14 = power glitch); boards append their own (R1: `rx`, `qdrop`, `aggfull`, `badaddr`, `ctrl`; R2: `adv`, `restart`) |
 
 `rx_id` values: `wifi` (R1), `ble` (R2), `cell-lo` (R3), `cell-hi` (R4), `base`, `out`, or a bench tool name.
 `odrop` counts output lines dropped because the USB buffer was full (host not reading fast enough).
@@ -33,7 +33,7 @@ Firmware: `firmware/common/proto`. Host: `host/sss/proto.py`. Change all three t
 
 | Type | Fields after `type,t_us` | Meaning |
 | --- | --- | --- |
-| `W` | `ch,rssi_max,rssi_mean,n,noise,kinds,addr2,bssid,nd,dbytes,phy` | One transmitter on one channel, aggregated over 50 ms |
+| `W` | `ch,rssi_max,rssi_mean,n,noise,kinds,addr2,bssid,nd,dbytes,phy,nc` | One transmitter on one channel, aggregated over 50 ms |
 | `S` | `bssid,ssid_hex` | SSID of a BSSID; sent when first seen and again every 30 s |
 | `K` | `ch` | Radio is now listening on channel `ch` (sent on every hop or park) |
 
@@ -44,7 +44,8 @@ Firmware: `firmware/common/proto`. Host: `host/sss/proto.py`. Change all three t
   reported.
 - Randomized addresses: for Wi-Fi, bit `0x02` of the first octet is set. For BLE, use `addr_type` 1 or 3.
 - `kinds`: the frame kinds seen from this transmitter in the window, any of
-  `B` beacon, `R` probe response, `Q` probe request, `D` data, `M` other management.
+  `B` beacon, `R` probe response, `Q` probe request, `D` data, `M` other management, `C` control (Block Ack
+  Request, Block Ack, PS-Poll, RTS: the control frames that carry a transmitter address).
 - `bssid`: from the frame's address fields; `00:00:00:00:00:00` when the frame carries none (probe
   requests to the broadcast BSSID, 4-address data frames).
 - `nd`, `dbytes`: data frames that carry a payload (not Null / QoS Null) and the sum of their lengths in
@@ -52,7 +53,9 @@ Firmware: `firmware/common/proto`. Host: `host/sss/proto.py`. Change all three t
 - `phy`: PHY formats of the frames in the window, any of `b` 11b, `g` 11a/g, `n` HT, `a` VHT, `x` HE, in
   that order. The C5 has one receive chain: frames sent with two or more spatial streams, or wider than it
   can receive (80 MHz on 5 GHz), are not decoded and so not counted.
-- Firmware built from `6c7e314` or earlier sends only the first 8 `W` fields; hosts accept both. Frames
+- `nc`: control frames from this transmitter. Block Acks and RTS are sent in legacy format even around
+  data the C5 cannot decode, so a busy 2-stream or 80 MHz link still shows up here.
+- Firmware built from `6c7e314` or earlier sends only the first 8 `W` fields, and up to `46b24ba` the first 11; hosts accept both. Frames
   whose transmitter address is group-addressed or zero are dropped on the board (R1 counter `badaddr`).
 
 ## R2 BLE / 802.15.4 (`rx_id=ble`)

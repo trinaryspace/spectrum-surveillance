@@ -48,6 +48,7 @@ typedef struct {
     int32_t noise_sum;
     uint16_t n;
     uint16_t nd;        // data frames carrying payload
+    uint16_t nc;        // control frames (BAR, BA, PS-Poll, RTS)
     uint32_t dbytes;    // their lengths, MAC header to FCS
     uint8_t kinds;      // bit per kind letter
     uint8_t phy;        // bit per PHY format letter
@@ -61,14 +62,14 @@ typedef struct {
 } ssid_t;
 
 static QueueHandle_t s_q;
-static volatile uint32_t s_rx, s_qdrop, s_aggfull, s_badaddr;
+static volatile uint32_t s_rx, s_qdrop, s_aggfull, s_badaddr, s_ctrl;
 
 static uint8_t s_hop_list[MAX_CHANNELS];
 static volatile int s_hop_n;
 static volatile uint32_t s_dwell_ms = 200;
 static TaskHandle_t s_hop_task;
 
-static const char KIND_LETTERS[] = "BRQDM";
+static const char KIND_LETTERS[] = "BRQDMC";
 // PHY formats: 11b, 11a/g, HT (11n), VHT (11ac), HE (11ax).
 static const char PHY_LETTERS[] = "bgnax";
 
@@ -110,13 +111,19 @@ static void parse_ssid(const uint8_t *ie, int len, pkt_t *k)
 
 static void sniff_cb(void *buf, wifi_promiscuous_pkt_type_t type)
 {
-    if (type != WIFI_PKT_MGMT && type != WIFI_PKT_DATA) {
-        return;
-    }
     const wifi_promiscuous_pkt_t *p = buf;
     const uint8_t *f = p->payload;
     int len = p->rx_ctrl.sig_len;
-    if (len < 24) {
+    if (type == WIFI_PKT_CTRL) {
+        // Only control frames that name their transmitter: BAR 8, BA 9, PS-Poll 10, RTS 11 (>= 20 B with FCS).
+        uint8_t sub = (f[0] >> 4) & 15;
+        if (len < 20 || sub < 8 || sub > 11) {
+            return;
+        }
+        s_ctrl++;
+    } else if (type != WIFI_PKT_MGMT && type != WIFI_PKT_DATA) {
+        return;
+    } else if (len < 24) {
         return;
     }
     s_rx++;
@@ -147,6 +154,8 @@ static void sniff_cb(void *buf, wifi_promiscuous_pkt_type_t type)
         if ((sub == 8 || sub == 5) && len > 36 + 4) {
             parse_ssid(f + 36, len - 36 - 4, &k);   // fixed fields 12 B, FCS 4 B
         }
+    } else if (ftype == 1) {
+        k.kind = 'C';                       // the other address is the receiver, not a BSSID: leave it zero
     } else {
         k.kind = 'D';
         if (!(sub & 4)) {                   // subtypes 4-7 and 12-15 carry no payload (Null, QoS Null)
@@ -240,6 +249,9 @@ static void add(const pkt_t *k)
             a->rssi_sum += k->rssi;
             a->noise_sum += k->noise;
             a->n++;
+            if (k->kind == 'C') {
+                a->nc++;
+            }
             if (k->dlen) {
                 a->nd++;
                 a->dbytes += k->dlen;
@@ -267,6 +279,7 @@ static void add(const pkt_t *k)
     a->noise_sum = k->noise;
     a->n = 1;
     a->nd = k->dlen ? 1 : 0;
+    a->nc = k->kind == 'C' ? 1 : 0;
     a->dbytes = k->dlen;
     a->kinds = 1 << kind_bit(k->kind);
     a->phy = k->phy;
@@ -279,9 +292,9 @@ static void flush(int64_t t_window_end)
         if (!a->used) {
             continue;
         }
-        char kinds[6];
+        char kinds[7];
         int nk = 0;
-        for (int b = 0; b < 5; b++) {
+        for (int b = 0; b < 6; b++) {
             if (a->kinds & (1 << b)) {
                 kinds[nk++] = KIND_LETTERS[b];
             }
@@ -308,6 +321,7 @@ static void flush(int64_t t_window_end)
         rec_u32(&r, a->nd);
         rec_u32(&r, a->dbytes);
         rec_str(&r, phy);
+        rec_u32(&r, a->nc);
         rec_end(&r);
         a->used = false;
     }
@@ -458,6 +472,7 @@ void app_main(void)
     proto_register_counter("qdrop", &s_qdrop);
     proto_register_counter("aggfull", &s_aggfull);
     proto_register_counter("badaddr", &s_badaddr);
+    proto_register_counter("ctrl", &s_ctrl);
     proto_register_cmd("CH", cmd_ch);
     proto_register_cmd("HOP", cmd_hop);
 
@@ -477,9 +492,16 @@ void app_main(void)
     esp_wifi_set_band_mode(WIFI_BAND_MODE_AUTO);
 
     wifi_promiscuous_filter_t filt = {
-        .filter_mask = WIFI_PROMIS_FILTER_MASK_MGMT | WIFI_PROMIS_FILTER_MASK_DATA,
+        .filter_mask = WIFI_PROMIS_FILTER_MASK_MGMT | WIFI_PROMIS_FILTER_MASK_DATA | WIFI_PROMIS_FILTER_MASK_CTRL,
     };
     ESP_ERROR_CHECK(esp_wifi_set_promiscuous_filter(&filt));
+    // Control frames are sent in legacy format even when the data around them is too fast or too wide
+    // for this one-chain radio, so they show traffic that the data frames hide.
+    wifi_promiscuous_filter_t cfilt = {
+        .filter_mask = WIFI_PROMIS_CTRL_FILTER_MASK_BAR | WIFI_PROMIS_CTRL_FILTER_MASK_BA |
+                       WIFI_PROMIS_CTRL_FILTER_MASK_PSPOLL | WIFI_PROMIS_CTRL_FILTER_MASK_RTS,
+    };
+    ESP_ERROR_CHECK(esp_wifi_set_promiscuous_ctrl_filter(&cfilt));
     ESP_ERROR_CHECK(esp_wifi_set_promiscuous_rx_cb(sniff_cb));
     ESP_ERROR_CHECK(esp_wifi_set_promiscuous(true));
 

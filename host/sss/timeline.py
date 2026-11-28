@@ -38,6 +38,8 @@ def _short(addr: str) -> str:
 def _tx_text(r: WifiActivity) -> str:
     name = r.label if r.label != r.addr else r.addr
     rate = f"{r.data_fps:.0f}fr/s" if r.data_bps is None else f"{r.data_bps / 1000:.1f}kB/s"
+    if r.ctl_fps:
+        rate += f" {r.ctl_fps:.0f}ctl/s"
     return f"{name}({_short(r.addr)}) ch{r.ch} {rate} {fmt_x(r.x)}"
 
 

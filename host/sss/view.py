@@ -220,13 +220,14 @@ def activity_tables(act: Activity, now_ns: int, rows: int = 10) -> list:
     if wrows:
         t = Table(title=f"Activity (last {win:.0f} s)   rates per second of listening on the channel, "
                         f"x = vs 10-min baseline", title_justify="left", expand=False)
-        for col in ("transmitter", "address", "ch", "listen", "frames/s", "data/s", "kB/s", "phy", "x base",
-                    "RSSI"):
+        for col in ("transmitter", "address", "ch", "listen", "frames/s", "data/s", "kB/s", "ctl/s", "phy",
+                    "x base", "RSSI"):
             t.add_column(col, justify="left" if col in ("transmitter", "address", "phy") else "right")
         for r in wrows[:rows]:
             kbs = "?" if r.data_bps is None else f"{r.data_bps / 1000:.1f}"
+            cps = "?" if r.ctl_fps is None else f"{r.ctl_fps:.0f}"
             t.add_row(r.label[:28], r.addr, str(r.ch), f"{r.listen_s:.1f}s", f"{r.frames_ps:.0f}",
-                      f"{r.data_fps:.0f}", kbs, r.phy, Text(fmt_x(r.x), style=_x_style(r.x)),
+                      f"{r.data_fps:.0f}", kbs, cps, r.phy, Text(fmt_x(r.x), style=_x_style(r.x)),
                       Text(str(r.rssi_max), style=_rssi_style(r.rssi_max)))
         out.append(t)
     out.extend(activity_lines(act, now_ns))

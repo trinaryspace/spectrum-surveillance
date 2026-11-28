@@ -76,6 +76,7 @@ class _Tx:
     rssi_max: int = -127
     hist_fps: deque = field(default_factory=deque)
     hist_bps: deque = field(default_factory=deque)
+    hist_cps: deque = field(default_factory=deque)
 
 
 @dataclass
@@ -93,6 +94,8 @@ class WifiActivity:
     rssi_max: int
     base_fps: float | None
     base_bps: float | None
+    ctl_fps: float | None = None   # control frames / s of listening (None: firmware without them)
+    base_cps: float | None = None
 
     @property
     def x_fps(self) -> float | None:
@@ -103,22 +106,31 @@ class WifiActivity:
         return ratio(self.data_bps, self.base_bps, BPS_FLOOR)
 
     @property
+    def x_cps(self) -> float | None:
+        return None if self.ctl_fps is None else ratio(self.ctl_fps, self.base_cps, FPS_FLOOR)
+
+    @property
     def x(self) -> float | None:
-        """Ratio to baseline: by bytes when known, else by data frames."""
-        return self.x_bps if self.data_bps is not None else self.x_fps
+        """Ratio to baseline: by bytes when known, else by data frames; control frames count too, because
+        traffic too fast for the receiver to decode still shows up as Block Acks and RTS."""
+        xs = [v for v in ((self.x_bps if self.data_bps is not None else self.x_fps), self.x_cps)
+              if v is not None]
+        return max(xs) if xs else None
 
     @property
     def score(self) -> float:
-        return self.data_bps if self.data_bps is not None else self.data_fps * 500.0
+        data = self.data_bps if self.data_bps is not None else self.data_fps * 500.0
+        return max(data, (self.ctl_fps or 0.0) * 1000.0)
 
 
 class _WifiBucket:
-    __slots__ = ("listen", "tx", "phy")
+    __slots__ = ("listen", "tx", "phy", "ctl")
 
     def __init__(self):
         self.listen: dict[int, int] = {}                     # tuned ch -> ns listened
         self.tx: dict[str, dict[int, list]] = {}             # addr -> ch -> [n, nd, dbytes, dknown]
         self.phy: dict[str, set] = {}
+        self.ctl: dict[str, dict[int, int]] = {}             # addr -> ch -> control frames
 
 
 # ---------------------------------------------------------------- spectrum
@@ -195,6 +207,8 @@ class Activity:
         self.nbins = F_HI_MHZ - F_LO_MHZ
         self.sb: dict[int, _SpecBucket] = {}
         self.spec_seen = False
+        self.ctl_seen = False             # any W with control-frame counts (newer firmware)
+        self._last_ctl: dict[str, dict[int, int]] = {}
         self.hist_duty: deque = deque(maxlen=self.hist_len)    # per-MHz window duty arrays
         self.hist_db: deque = deque(maxlen=self.hist_len)
         self.hist_bt: deque = deque(maxlen=self.hist_len)      # BT-gap duty values
@@ -275,7 +289,8 @@ class Activity:
         tx = self.txs.get(w.addr2)
         if tx is None:
             tx = self.txs[w.addr2] = _Tx(w.addr2, hist_fps=deque(maxlen=self.hist_len),
-                                         hist_bps=deque(maxlen=self.hist_len))
+                                         hist_bps=deque(maxlen=self.hist_len),
+                                         hist_cps=deque(maxlen=self.hist_len))
         tx.kinds.update(w.kinds)
         if w.bssid != ZERO_MAC:
             tx.bssid = w.bssid
@@ -297,6 +312,10 @@ class Activity:
         acc[4] = max(acc[4], w.rssi_max)
         if w.phy:
             b.phy.setdefault(w.addr2, set()).update(w.phy)
+        if w.nc is not None:
+            c = b.ctl.setdefault(w.addr2, {})
+            c[w.ch] = c.get(w.ch, 0) + w.nc
+            self.ctl_seen = True
 
     def _spec(self, e: IsmBins, t_ns: int) -> None:
         n = min(e.n, len(e.p_mean))
@@ -348,6 +367,12 @@ class Activity:
                     t[4] = max(t[4], acc[4])
             for addr, s in b.phy.items():
                 phy.setdefault(addr, set()).update(s)
+        self._last_ctl = {}
+        for b in buckets:
+            for addr, chs in b.ctl.items():
+                pc = self._last_ctl.setdefault(addr, {})
+                for ch, v in chs.items():
+                    pc[ch] = pc.get(ch, 0) + v
         # Transmitters known but not heard in this window: rate 0 on their usual channel.
         out = {}
         for addr, tx in self.txs.items():
@@ -410,6 +435,8 @@ class Activity:
             tx.hist_fps.append(nd / ls)
             if dbytes is not None:
                 tx.hist_bps.append(dbytes / ls)
+            if self.ctl_seen:
+                tx.hist_cps.append(self._last_ctl.get(addr, {}).get(ch, 0) / ls)
         for addr in [a for a, tx in self.txs.items() if t_ns - tx.last_ns > self.forget_ns]:
             del self.txs[addr]
         w = self._spec_window(t_ns)
@@ -459,7 +486,9 @@ class Activity:
             rows.append(WifiActivity(
                 addr=addr, label=label, is_ap=is_ap, bssid=tx.bssid, ch=ch, listen_s=ls,
                 frames_ps=n / ls, data_fps=nd / ls, data_bps=None if dbytes is None else dbytes / ls,
-                phy=p, rssi_max=rmax, base_fps=_median(tx.hist_fps), base_bps=_median(tx.hist_bps)))
+                phy=p, rssi_max=rmax, base_fps=_median(tx.hist_fps), base_bps=_median(tx.hist_bps),
+                ctl_fps=(self._last_ctl.get(addr, {}).get(ch, 0) / ls) if self.ctl_seen else None,
+                base_cps=_median(tx.hist_cps)))
         rows.sort(key=lambda r: (-r.score, -r.frames_ps, r.addr))
         return rows
 

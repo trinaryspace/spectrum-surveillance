@@ -153,3 +153,22 @@ def test_timeline_rows_marks_and_old_format():
     assert all(w.addr != "ff:ff:ff:ff:ff:ff" for r in rows for w in r.wifi)
     text = format_row(busy_row)
     assert "fr/s" in text and "x" in text
+
+
+def test_w_record_12_fields_control_frames():
+    w = parse(f"W,1,149,-34,-34,12,-97,C,{CLI},00:00:00:00:00:00,0,0,g,12")
+    assert (w.kinds, w.nc, w.nd) == ("C", 12, 0)
+    assert parse(f"W,1,6,-41,-45,3,-96,BD,{AP},{AP},2,300,b").nc is None
+
+
+def test_control_frames_show_traffic_the_data_frames_hide():
+    """A 2-stream 80 MHz download: no decodable data, only the client's Block Acks."""
+    act = Activity(window_s=15, baseline_s=300)
+    idle = lambda t, ch: [f"W,{t // 1000},149,-34,-34,1,-97,D,{CLI},{AP},0,0,g,0"]
+    end = _run(act, 120, lambda t: 149, idle, park=True)
+    busy = lambda t, ch: [f"W,{t // 1000},149,-34,-34,10,-97,C,{CLI},00:00:00:00:00:00,0,0,g,10"]
+    end = _run(act, 15, lambda t: 149, busy, t0=end, park=True)
+    r = next(r for r in act.wifi_rows(end) if r.addr == CLI)
+    assert r.data_bps == 0 and r.ctl_fps == pytest.approx(200, rel=0.1)
+    assert r.x is not None and r.x > 50
+    assert r.label == f"client of {AP}"
