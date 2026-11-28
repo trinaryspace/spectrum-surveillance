@@ -7,8 +7,9 @@ from .proto import Carrier, IsmBins
 
 NS = 1_000_000_000
 
-# (name, start MHz, stop MHz). US downlink bands the S3 can tune, plus the 2.4 GHz ISM band.
+# (name, start MHz, stop MHz). US bands the S3 can tune (PCS uplink: a nearby phone transmitting), plus ISM.
 BANDS = [
+    ("PCS uplink (phones)", 1850, 1910),
     ("PCS downlink", 1930, 1995),
     ("AWS downlink", 2110, 2200),
     ("2.4 GHz ISM", 2400, 2483),
