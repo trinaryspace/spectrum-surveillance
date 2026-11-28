@@ -138,6 +138,7 @@ Same line rules, at most 127 bytes. The board answers with `ACK` or `ERR`.
 | `LIST,<f_khz>:<bw_khz>,...` | cell | Replace the carrier list (`LIST,+,...` appends, `LIST` clears; max 16) |
 | `SWEEP,<on\|off>` | cell | Loop over the carrier list as `C` records |
 | `ISM,<on\|off>` | cell | Include the 2.4 GHz scan in the loop (default on) |
+| `ISMPLAN,<c>:<lo>:<hi>,...` or `ISMPLAN,default` | cell | 2.4 GHz captures (1-4): each centred at `c` MHz, reporting `[lo, hi)` within +-20 MHz of `c` (firmware 0.2.1+). The host sends one with a capture centred on the strongest access point (auto-setup, `host/sss/autosetup.py`) so its IQ image falls on itself and no capture split cuts its channel. `default` is 2421 + 2462 MHz split at 2442 |
 | `GAIN,<idx\|auto>` | cell | Fixed gain index or AGC (survey, carriers, dwell) |
 | `GAIN,<idx\|auto\|same>,ism` | cell | Gain of the ISM steps only (`same`: the main gain); firmware 0.2+ |
 | `DUTY,auto[,<margin_dB>]` or `DUTY,<dbfs>` | cell | Duty-cycle threshold: the step's tracked noise floor + margin (default 10 dB), or one fixed dBFS value |

@@ -202,6 +202,8 @@ def add_serve_parser(sub, probing) -> None:
     sp.add_argument("--cell-dwell", metavar="F:BW[:S]", help="send DWELL,<F>,<BW>[,<S>] to cell boards at start")
     sp.add_argument("--cal", help="calibration file to apply at start (default: <repo>/calibration/current.json)")
     sp.add_argument("--no-cal", action="store_true", help="don't send the saved calibration at start")
+    sp.add_argument("--no-auto", action="store_true",
+                    help="skip auto-setup (find the strongest 2.4 GHz AP, centre an S3 ISM capture on it)")
     sp.add_argument("--duration", type=float, help="exit after S seconds")
     sp.add_argument("--fake", action="store_true", help="synthetic boards, for trying the page")
     sp.set_defaults(fn=cmd_serve)

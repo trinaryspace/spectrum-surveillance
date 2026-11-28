@@ -210,6 +210,20 @@ def run(boards: dict, setup: str, scan: str = "1840:2700:40", gains=(60, 54, 48,
            "steps": {}, "apply": {}}
     t_start = time.monotonic()
     cell = next((b for rx, b in boards.items() if rx.startswith("cell")), None)
+    wifi = boards.get("wifi")
+    if cell is not None and wifi is not None:
+        # Same auto-setup as monitor/serve: the ISM plan is centred on the strongest 2.4 GHz AP.
+        from .autosetup import plan_args, plan_ism, strongest_ap
+        say("0/5 auto-setup: strongest 2.4 GHz access point")
+        t0 = time.monotonic()
+        command(wifi, "AHOP", 100, 300, "24")
+        time.sleep(4.5)
+        ap = strongest_ap(wifi.since(t0))
+        command(wifi, "AHOP", 100, 1000, "ALL")
+        pieces = plan_ism(ap["ch"] if ap else None)
+        ack = command(cell, "ISMPLAN", *plan_args(pieces))
+        res["steps"]["autosetup"] = {"ap": ap, "plan": plan_args(pieces), "ack": ack}
+        say(f"  {ap} -> ISMPLAN {','.join(plan_args(pieces))} ({ack})")
     if cell is not None:
         lo, hi, *step = scan.split(":")
         say(f"cell: SCAN {scan}, ISM on, DUTY auto")
@@ -322,6 +336,9 @@ def to_markdown(res: dict) -> str:
     out = [f"## Calibration {res['id']}", "", f"- Setup: {res['setup']}", f"- Time: {res['time']}",
            "- Boards: " + ", ".join(f"{rx} ({b['fw']}, {b['port']})" for rx, b in res["boards"].items()),
            f"- Applied: `{json.dumps(res['apply'])}`", ""]
+    if "autosetup" in s:
+        out += ["### Auto-setup", "", f"Strongest 2.4 GHz AP: `{s['autosetup']['ap']}`; ISM plan "
+                f"`{','.join(s['autosetup']['plan'])}`", ""]
     if "main_gain" in s:
         out += ["### Main gain (wide scan " + res["params"]["scan"] + ")", "",
                 "| Gain | Floor dBFS | " + " | ".join(f"{b} dB" for b in BANDS) + " | Full-scale cell | Full-scale ISM |",

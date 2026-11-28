@@ -36,6 +36,7 @@ class SerialSource:
         self.link = SerialLink(info.device, info.vid, info.pid)
         self.drops = 0
         self.error: str | None = None
+        self.taps: list = []            # callables(line) that also see every line (auto-setup)
 
     # ESP-IDF boards stay silent until the host speaks (docs/protocol.md), and go silent again if
     # nobody read their output, e.g. between discovery closing the port and this reader reopening it.
@@ -54,6 +55,8 @@ class SerialSource:
                     self.link.send("VER")
                     last_wake = now
                 for line in lines:
+                    for tap in list(self.taps):
+                        tap(line)
                     try:
                         q.put_nowait((now, self.rx_id, line))
                     except queue.Full:
@@ -411,6 +414,8 @@ def build_parser() -> argparse.ArgumentParser:
                          "uplink channel back to back (P records, see sss dwell)")
     sp.add_argument("--cal", help="calibration file to apply at start (default: <repo>/calibration/current.json)")
     sp.add_argument("--no-cal", action="store_true", help="don't send the saved calibration at start")
+    sp.add_argument("--no-auto", action="store_true",
+                    help="skip auto-setup (find the strongest 2.4 GHz AP, centre an S3 ISM capture on it)")
     sp.add_argument("--duration", type=float, help="exit after S seconds (non-interactive runs)")
     sp.add_argument("--fake", action="store_true", help=argparse.SUPPRESS)
     sp.set_defaults(fn=cmd_monitor)

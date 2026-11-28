@@ -54,6 +54,9 @@ Steps:
 7. Commit `calibration/*.json`, `*.md` and `current.json`, and add a row to the run log below.
 
 What `sss calibrate` does, so its numbers can be judged:
+0. **Auto-setup:** the Wi-Fi board hops 2.4 GHz for 4.5 s. The strongest beaconing AP (its channel is
+   the tuned channel where it is loudest) gets an S3 2.4 GHz capture centred on it (`ISMPLAN`). The
+   same step runs at every `monitor` / `serve` start (`--no-auto` to skip).
 1. **Main gain sweep** (default 60/54/48/42) over a wide scan (default 1840–2700 MHz, 40 MHz steps):
    noise floor (10th percentile of per-MHz means outside ISM), each band's median above the floor,
    and the share of bin peaks at ADC full scale. Rule: highest gain with ≤ 0.1 % full-scale peaks
@@ -77,6 +80,8 @@ What `sss calibrate` does, so its numbers can be judged:
 | S3 ISM gain index | `CONFIG_APP_ISM_GAIN` | 48 default; 44 applied | `GAIN,<n>,ism`; calibration `ism_gain` |
 | Duty margin above step floor | `CONFIG_APP_DUTY_MARGIN_DB` | 10 default; 12 applied | `DUTY,auto,<dB>`; calibration `duty_margin_db` |
 | Floor tracker rate limits | `floor_update()` in dfsweep/src/main.c | settle over 10 visits, then −0.5/+0.1 dB per visit | firmware only |
+| S3 2.4 GHz capture plan | `ISMPLAN` from host/sss/autosetup.py; default `CONFIG_APP_ISM_CENTRE1/2_MHZ` | ch 8 router: 2414:2400:2429, 2447:2429:2465, 2477:2465:2484 | auto-setup at every start |
+| S3 2.4 GHz sample rate | `CONFIG_APP_ISM_40MSPS` (off = 80 MS/s) | 80 MS/s | firmware |
 | Wi-Fi adaptive hop | rx-wifi `ADAPT_REF_FPS`, `AHOP,<min>,<max>` | 25 frames/s, 100–1000 ms | `AHOP`; `--ahop` |
 | Activity baselines | host/sss/activity.py | 15 s windows, 10-minute median baseline | code |
 | Call / data / idle rules | host/sss/dwell.py constants | untested on a real call | code (tune after the call experiment) |
@@ -155,6 +160,27 @@ those bins are never measured. PCS uplink starts at 1850, so 1840–2000 scans a
   32 % idle, 39 % during a download, 52 % just after; full cycle 6–9 s.
 - Control frames from the 2-stream HE80 laptop: 10–23/s idle, 680–750/s while downloading at about
   320 Mbit/s.
+
+**S3 2.4 GHz vs the Wi-Fi board (firmware 0.2.0 → 0.2.1):**
+- With the fixed captures (2421 and 2462 MHz centres, split at 2442), the S3 read the whole band
+  8–13 % busy. The Wi-Fi board heard only the router (ch 8, −36 dBm) strongly; everything else was
+  ≤ −48 dBm.
+- Artefacts in that set-up:
+  - a bump at the capture split (2439–2440 MHz);
+  - the router's IQ image across the 2462 MHz centre (2479–2480 MHz);
+  - full-scale peaks in the lower capture.
+- Time correlation with the Wi-Fi board's frames/s (1 s bins, idle house): r = +0.32 on ch 8, about 0
+  elsewhere. BLE adverts: r ≈ 0. BLE takes < 1 % airtime and the S3 can't see it.
+- Auto-setup centred a capture on the router: 2414–2428 MHz fell 10 % → 3 % busy and 2465–2475 MHz
+  8–9 % → 0.3–2 %. 2400–2413 and 2475–2480 MHz stayed busy: at 40 MS/s the router, 23–43 MHz from
+  those captures' centres, aliased onto them (the analog filter passes ±25.5 MHz).
+- With the ISM captures at 80 MS/s, busy per 7 MHz block was:
+
+  | MHz | 2400–2434 | 2435–2469 (router ch 8 and edges) | 2470–2483 |
+  | --- | --- | --- | --- |
+  | Busy | 3–5 % | 9–10 % | 0.4–2 % |
+
+  This now agrees with the Wi-Fi board.
 
 **Labelled experiment (`data/20261127-191404.sss.zst`, firmware 0.1, `--cell-duty -42`):**
 - PCS uplink 1860–1890 MHz: busy 0.0 % idle → 2–3 % during a T-Mobile LTE Band 2 call.

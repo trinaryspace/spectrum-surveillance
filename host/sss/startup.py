@@ -52,6 +52,18 @@ def send_startup(args, sources: dict, recorder, warn=print) -> list[str]:
             for src in cells:
                 to(src, cmd, *parts)
 
+    if not getattr(args, "no_auto", False):
+        from . import autosetup
+        res = autosetup.run(sources, to, warn)
+        if res:
+            ap = res["ap"]
+            text = ("autosetup no 2.4 GHz AP heard" if ap is None else
+                    f"autosetup ap={ap['addr']} ssid={ap.get('ssid')!r} ch={ap['ch']} rssi={ap['rssi']}")
+            text += " plan=" + ",".join(autosetup.plan_args(res["plan"]))
+            sent.append(text)
+            if recorder:
+                recorder.meta(text)
+
     wifi = sources.get("wifi")
     channels = getattr(args, "channels", "ALL")
     for opt, value, cmd in (("--ahop", getattr(args, "ahop", None), "AHOP"),

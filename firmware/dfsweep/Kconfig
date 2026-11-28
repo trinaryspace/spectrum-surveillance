@@ -73,6 +73,13 @@ config APP_ISM_AT_BOOT
 	bool "ISM band captures in the loop at boot"
 	default y
 
+config APP_ISM_40MSPS
+	bool "ISM captures at 40 MS/s (default 80 MS/s)"
+	help
+	  At 40 MS/s a strong access point 20-25 MHz from a capture's centre
+	  passes the analog filter and aliases into the reported bins (bench,
+	  2026-11-27: router on ch 8 folded onto 2400-2413 and 2475-2480 MHz).
+
 config APP_ISM_CENTRE1_MHZ
 	int "First ISM capture centre (MHz)"
 	default 2421

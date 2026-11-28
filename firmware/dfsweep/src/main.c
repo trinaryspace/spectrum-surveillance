@@ -29,7 +29,9 @@
 #include "proto.h"
 
 #define RATE_SURVEY (IS_ENABLED(CONFIG_APP_SURVEY_40MSPS) ? ESP_SDR_RATE_40MSPS : ESP_SDR_RATE_80MSPS)
-#define RATE_ISM    ESP_SDR_RATE_40MSPS
+/* 80 MS/s: a strong AP 20-40 MHz from a capture's centre stays in its unused outer bins instead of
+ * aliasing onto the reported +-18 MHz (the analog filter passes +-25.5 MHz). */
+#define RATE_ISM    (IS_ENABLED(CONFIG_APP_ISM_40MSPS) ? ESP_SDR_RATE_40MSPS : ESP_SDR_RATE_80MSPS)
 #define HALF_SPAN   ((uint32_t)CONFIG_APP_HALF_SPAN_KHZ * 1000U)
 #define GUARD       CONFIG_APP_DC_GUARD_BINS
 #define BIN_HZ      1000000U
@@ -39,6 +41,7 @@
 #define MAX_CARRIERS 16
 #define ISM_LO_MHZ   2400U
 #define ISM_HI_MHZ   2484U /* 2483.5 rounded up to whole bins */
+#define MAX_ISM_PIECES 4
 /* A carrier piece fits one capture with room for the LO's rounding to 1 MHz. */
 #define PIECE_MAX_HZ ((int64_t)HALF_SPAN * 2 - 2 * HZ_PER_MHZ)
 #define MAX_STEP_MHZ (2U * CONFIG_APP_HALF_SPAN_KHZ / 1000U)
@@ -58,6 +61,11 @@ static struct {
 	int n;
 	bool sweep, ism, scan;
 	uint32_t scan_start, scan_stop, scan_step;
+	/* ISM captures: centre and the [lo, hi) MHz each one reports (ISMPLAN). */
+	struct ism_piece {
+		uint32_t c, lo, hi;
+	} ism_plan[MAX_ISM_PIECES];
+	int ism_n;
 	bool duty_fixed;
 	int duty_dbfs;
 	int duty_margin; /* dB above the step's floor, DUTY,auto */
@@ -75,6 +83,11 @@ static struct {
 	.scan_stop = CONFIG_APP_SCAN_STOP_MHZ,
 	.scan_step = CONFIG_APP_SCAN_STEP_MHZ,
 	.duty_margin = CONFIG_APP_DUTY_MARGIN_DB,
+	.ism_plan = {{CONFIG_APP_ISM_CENTRE1_MHZ, ISM_LO_MHZ,
+		      (CONFIG_APP_ISM_CENTRE1_MHZ + CONFIG_APP_ISM_CENTRE2_MHZ + 1U) / 2U},
+		     {CONFIG_APP_ISM_CENTRE2_MHZ,
+		      (CONFIG_APP_ISM_CENTRE1_MHZ + CONFIG_APP_ISM_CENTRE2_MHZ + 1U) / 2U, ISM_HI_MHZ}},
+	.ism_n = 2,
 };
 
 enum job_type {
@@ -387,12 +400,18 @@ static void switch_gain(int idx)
  */
 static void ism_steps(void)
 {
-	uint32_t c1 = CONFIG_APP_ISM_CENTRE1_MHZ, c2 = CONFIG_APP_ISM_CENTRE2_MHZ;
-	uint32_t split = (c1 + c2 + 1U) / 2U;
+	struct ism_piece plan[MAX_ISM_PIECES];
+	int n;
+
+	k_mutex_lock(&cfg_lock, K_FOREVER);
+	n = cfg.ism_n;
+	memcpy(plan, cfg.ism_plan, sizeof(plan));
+	k_mutex_unlock(&cfg_lock);
 
 	switch_gain(ism_gain == ISM_GAIN_SAME ? main_gain : ism_gain);
-	e_step(c1, RATE_ISM, ISM_LO_MHZ, split, 1);
-	e_step(c2, RATE_ISM, split, ISM_HI_MHZ, 1);
+	for (int i = 0; i < n; i++) {
+		e_step(plan[i].c, RATE_ISM, plan[i].lo, plan[i].hi, 1);
+	}
 	switch_gain(main_gain);
 }
 
@@ -933,6 +952,61 @@ static void cmd_ism(int argc, char **argv)
 	cmd_onoff(argc, argv, &cfg.ism);
 }
 
+/*
+ * ISMPLAN,<c>:<lo>:<hi>,...  (1 to 4 captures, MHz)  or  ISMPLAN,default.
+ * Each capture is centred at c and reports bins [lo, hi); the host puts the
+ * strongest access point at the centre of one capture (its IQ image then
+ * falls on itself) and keeps the split between captures off its channel.
+ */
+static void cmd_ismplan(int argc, char **argv)
+{
+	struct ism_piece tmp[MAX_ISM_PIECES];
+	int n = 0;
+
+	if (argc == 2 && strcmp(argv[1], "default") == 0) {
+		uint32_t c1 = CONFIG_APP_ISM_CENTRE1_MHZ, c2 = CONFIG_APP_ISM_CENTRE2_MHZ;
+		uint32_t split = (c1 + c2 + 1U) / 2U;
+
+		tmp[0] = (struct ism_piece){c1, ISM_LO_MHZ, split};
+		tmp[1] = (struct ism_piece){c2, split, ISM_HI_MHZ};
+		n = 2;
+	} else {
+		uint32_t half = CONFIG_APP_HALF_SPAN_KHZ / 1000U;
+
+		if (argc < 2 || argc - 1 > MAX_ISM_PIECES) {
+			proto_err("ISMPLAN", "args");
+			return;
+		}
+		for (int i = 1; i < argc; i++) {
+			char *p = argv[i], *end;
+			unsigned long c = strtoul(p, &end, 10), lo, hi;
+
+			if (*end != ':') {
+				proto_err("ISMPLAN", "args");
+				return;
+			}
+			lo = strtoul(end + 1, &end, 10);
+			if (*end != ':') {
+				proto_err("ISMPLAN", "args");
+				return;
+			}
+			hi = strtoul(end + 1, &end, 10);
+			/* Inside the band, at least 1 MHz, and within the capture's usable span. */
+			if (*end != 0 || lo < ISM_LO_MHZ || hi > ISM_HI_MHZ || hi <= lo ||
+			    lo + half < c || hi > c + half) {
+				proto_err("ISMPLAN", "range");
+				return;
+			}
+			tmp[n++] = (struct ism_piece){(uint32_t)c, (uint32_t)lo, (uint32_t)hi};
+		}
+	}
+	k_mutex_lock(&cfg_lock, K_FOREVER);
+	memcpy(cfg.ism_plan, tmp, (size_t)n * sizeof(tmp[0]));
+	cfg.ism_n = n;
+	k_mutex_unlock(&cfg_lock);
+	proto_ack(argc, argv);
+}
+
 static void cmd_gain(int argc, char **argv)
 {
 	struct job j = {.type = JOB_GAIN};
@@ -1124,6 +1198,7 @@ int main(void)
 	proto_register_cmd("LIST", cmd_list);
 	proto_register_cmd("SWEEP", cmd_sweep);
 	proto_register_cmd("ISM", cmd_ism);
+	proto_register_cmd("ISMPLAN", cmd_ismplan);
 	proto_register_cmd("GAIN", cmd_gain);
 	proto_register_cmd("ROLE", cmd_role);
 	proto_register_cmd("DUTY", cmd_duty);
