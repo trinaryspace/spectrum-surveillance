@@ -69,6 +69,14 @@ static volatile int s_hop_n;
 static volatile uint32_t s_dwell_ms = 200;
 static TaskHandle_t s_hop_task;
 
+// Adaptive hopping: each channel's dwell grows with how busy it was on recent visits, so busy channels
+// get most of the listening time while quiet ones are still checked every cycle.
+#define ADAPT_REF_FPS 25.0f             // traffic frames/s (not beacons) that double the minimum dwell
+static volatile bool s_adapt = true;
+static volatile uint32_t s_min_ms = 100, s_max_ms = 1000;
+static float s_rate[MAX_CHANNELS];      // frames/s per hop-list entry, smoothed; < 0: not visited yet
+static volatile uint32_t s_visit_frames;
+
 static const char KIND_LETTERS[] = "BRQDMC";
 // PHY formats: 11b, 11a/g, HT (11n), VHT (11ac), HE (11ax).
 static const char PHY_LETTERS[] = "bgnax";
@@ -169,6 +177,9 @@ static void sniff_cb(void *buf, wifi_promiscuous_pkt_type_t type)
         } else if (!to_ds && from_ds) {
             memcpy(k.bssid, f + 10, 6);
         }
+    }
+    if (k.kind != 'B' && k.kind != 'R') {
+        s_visit_frames++;                   // traffic, not presence: beacons are constant, so they don't count
     }
     if (xQueueSend(s_q, &k, 0) != pdTRUE) {
         s_qdrop++;
@@ -369,6 +380,27 @@ static void tune(uint8_t ch)
     rec_end(&r);
 }
 
+static uint32_t dwell_for(int i)
+{
+    if (!s_adapt) {
+        return s_dwell_ms;
+    }
+    uint32_t lo = s_min_ms, hi = s_max_ms;
+    float r = s_rate[i];
+    if (r < 0.0f) {
+        return lo * 3 < hi ? lo * 3 : hi;               // first visit: a medium look
+    }
+    float d = (float)lo * (1.0f + r / ADAPT_REF_FPS);
+    return d > (float)hi ? hi : (uint32_t)d;
+}
+
+static void reset_rates(void)
+{
+    for (int i = 0; i < MAX_CHANNELS; i++) {
+        s_rate[i] = -1.0f;
+    }
+}
+
 static void hop_task(void *arg)
 {
     int idx = 0;
@@ -382,9 +414,19 @@ static void hop_task(void *arg)
         if (idx >= n) {
             idx = 0;
         }
-        tune(s_hop_list[idx++]);
-        if (ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(s_dwell_ms))) {
+        int i = idx++;
+        uint32_t dwell = dwell_for(i);
+        tune(s_hop_list[i]);
+        s_visit_frames = 0;
+        int64_t t0 = esp_timer_get_time();
+        if (ulTaskNotifyTake(pdTRUE, pdMS_TO_TICKS(dwell))) {
             idx = 0;                                    // list changed: restart from its start
+            continue;
+        }
+        float secs = (float)(esp_timer_get_time() - t0) / 1e6f;
+        if (secs > 0.01f) {
+            float r = (float)s_visit_frames / secs;
+            s_rate[i] = s_rate[i] < 0.0f ? r : 0.5f * s_rate[i] + 0.5f * r;
         }
     }
 }
@@ -414,6 +456,42 @@ static void cmd_ch(int argc, char **argv)
     proto_ack(argc, argv);
 }
 
+// "ALL", "24", "5" or a list like 1:6:11 -> channels; returns the count (0: bad list).
+static int parse_list(char *arg, uint8_t *list)
+{
+    int n = 0;
+    if (!strcmp(arg, "ALL") || !strcmp(arg, "24")) {
+        n = append(list, n, CH_24, sizeof CH_24);
+    }
+    if (!strcmp(arg, "ALL") || !strcmp(arg, "5")) {
+        n = append(list, n, CH_5, sizeof CH_5);
+    }
+    if (n == 0) {
+        for (char *p = arg; *p && n < MAX_CHANNELS;) {
+            int ch = atoi(p);
+            if (ch >= 1 && ch <= 177) {
+                list[n++] = (uint8_t)ch;
+            }
+            char *colon = strchr(p, ':');
+            if (!colon) {
+                break;
+            }
+            p = colon + 1;
+        }
+    }
+    return n;
+}
+
+static void set_hop(const uint8_t *list, int n)
+{
+    s_hop_n = 0;
+    memcpy(s_hop_list, list, n);
+    reset_rates();
+    s_hop_n = n;
+    xTaskNotifyGive(s_hop_task);
+}
+
+// HOP,<dwell_ms>,<list>: fixed dwell on every channel.
 static void cmd_hop(int argc, char **argv)
 {
     if (argc != 3) {
@@ -426,35 +504,39 @@ static void cmd_hop(int argc, char **argv)
         return;
     }
     uint8_t list[MAX_CHANNELS];
-    int n = 0;
-    if (!strcmp(argv[2], "ALL") || !strcmp(argv[2], "24")) {
-        n = append(list, n, CH_24, sizeof CH_24);
-    }
-    if (!strcmp(argv[2], "ALL") || !strcmp(argv[2], "5")) {
-        n = append(list, n, CH_5, sizeof CH_5);
-    }
-    if (n == 0) {
-        for (char *p = argv[2]; *p && n < MAX_CHANNELS;) {
-            int ch = atoi(p);
-            if (ch >= 1 && ch <= 177) {
-                list[n++] = (uint8_t)ch;
-            }
-            char *colon = strchr(p, ':');
-            if (!colon) {
-                break;
-            }
-            p = colon + 1;
-        }
-    }
+    int n = parse_list(argv[2], list);
     if (n == 0) {
         proto_err("HOP", "list");
         return;
     }
-    s_hop_n = 0;
-    memcpy(s_hop_list, list, n);
+    s_adapt = false;
     s_dwell_ms = dwell;
-    s_hop_n = n;
-    xTaskNotifyGive(s_hop_task);
+    set_hop(list, n);
+    proto_ack(argc, argv);
+}
+
+// AHOP,<min_ms>,<max_ms>,<list>: adaptive dwell, from min_ms on a quiet channel up to max_ms on a busy one.
+static void cmd_ahop(int argc, char **argv)
+{
+    if (argc != 4) {
+        proto_err("AHOP", "usage");
+        return;
+    }
+    int lo = atoi(argv[1]), hi = atoi(argv[2]);
+    if (lo < 20 || hi < lo || hi > 60000) {
+        proto_err("AHOP", "dwell");
+        return;
+    }
+    uint8_t list[MAX_CHANNELS];
+    int n = parse_list(argv[3], list);
+    if (n == 0) {
+        proto_err("AHOP", "list");
+        return;
+    }
+    s_min_ms = lo;
+    s_max_ms = hi;
+    s_adapt = true;
+    set_hop(list, n);
     proto_ack(argc, argv);
 }
 
@@ -475,6 +557,7 @@ void app_main(void)
     proto_register_counter("ctrl", &s_ctrl);
     proto_register_cmd("CH", cmd_ch);
     proto_register_cmd("HOP", cmd_hop);
+    proto_register_cmd("AHOP", cmd_ahop);
 
     // Give the host a moment to attach and see H before the radio starts (also eases debugging).
     vTaskDelay(pdMS_TO_TICKS(2000));
@@ -505,7 +588,8 @@ void app_main(void)
     ESP_ERROR_CHECK(esp_wifi_set_promiscuous_rx_cb(sniff_cb));
     ESP_ERROR_CHECK(esp_wifi_set_promiscuous(true));
 
-    // Default: survey every US channel, 200 ms each, until the host says otherwise.
+    // Default: every US channel, adaptive 100-1000 ms (AHOP,100,1000,ALL), until the host says otherwise.
+    reset_rates();
     int n = append(s_hop_list, 0, CH_24, sizeof CH_24);
     n = append(s_hop_list, n, CH_5, sizeof CH_5);
     s_hop_n = n;

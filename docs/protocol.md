@@ -107,6 +107,7 @@ Same line rules, at most 127 bytes. The board answers with `ACK` or `ERR`.
 | `STAT` | all | Sends `N` |
 | `CH,<n>` | wifi | Stop hopping and listen on channel `n` |
 | `HOP,<dwell_ms>,<list>` | wifi | Hop over `<list>` with `dwell_ms` per channel. `<list>` is `ALL`, `24`, `5`, or channels separated by `:` |
+| `AHOP,<min_ms>,<max_ms>,<list>` | wifi | Adaptive hop (boot default `AHOP,100,1000,ALL`): each channel's dwell is `min_ms × (1 + frames/s ÷ 25)` from its recent visits, capped at `max_ms`, so busy channels get most of the time and quiet ones are still visited every cycle. Listening time per channel still comes from `K` |
 | `SURVEY,<f_start_mhz>,<f_stop_mhz>[,<step_mhz>]` | cell | One stepped survey as `E` records; `ACK` after the last one |
 | `SCAN,<on\|off>` or `SCAN,<start>,<stop>[,<step>]` | cell | Continuous survey loop (default 2496–2690 MHz) |
 | `LIST,<f_khz>:<bw_khz>,...` | cell | Replace the carrier list (`LIST,+,...` appends, `LIST` clears; max 16) |
