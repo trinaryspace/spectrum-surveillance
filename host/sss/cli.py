@@ -12,6 +12,7 @@ from rich.console import Console
 from rich.live import Live
 from rich.table import Table
 
+from .startup import send_startup
 from .emitters import EmitterTable
 from .fake import FakeBoard
 from .pipeline import NS, Pipeline
@@ -213,48 +214,7 @@ def cmd_monitor(args) -> int:
                for rx, s in sources.items()]
     for t in threads:
         t.start()
-    if getattr(args, "ahop", None):
-        lo, _, hi = args.ahop.partition(":")
-        wifi = sources.get("wifi")
-        if wifi is None:
-            console.print("[yellow]--ahop given but no wifi board found[/]")
-        else:
-            wifi.send("AHOP", lo, hi or lo, args.channels)
-            if recorder:
-                recorder.meta(f"sent wifi AHOP,{lo},{hi or lo},{args.channels}")
-    if args.hop:
-        wifi = sources.get("wifi")
-        if wifi is None:
-            console.print("[yellow]--hop given but no wifi board found[/]")
-        else:
-            wifi.send("HOP", args.hop, args.channels)
-            if recorder:
-                recorder.meta(f"sent wifi HOP,{args.hop},{args.channels}")
-    if args.wifi_ch is not None:
-        wifi = sources.get("wifi")
-        if wifi is None:
-            console.print("[yellow]--wifi-ch given but no wifi board found[/]")
-        else:
-            wifi.send("CH", args.wifi_ch)
-            if recorder:
-                recorder.meta(f"sent wifi CH,{args.wifi_ch}")
-    cell_cmds = []
-    if args.cell_gain is not None:
-        cell_cmds.append(("--cell-gain", "GAIN", [args.cell_gain]))
-    if args.cell_duty is not None:
-        cell_cmds.append(("--cell-duty", "DUTY", [args.cell_duty]))
-    if args.cell_scan:
-        cell_cmds.append(("--cell-scan", "SCAN", args.cell_scan.split(":")))
-    if args.cell_dwell:
-        cell_cmds.append(("--cell-dwell", "DWELL", args.cell_dwell.split(":")))
-    cells = [src for rx, src in sources.items() if rx.startswith("cell")]
-    for opt, cmd, parts in cell_cmds:
-        if not cells:
-            console.print(f"[yellow]{opt} given but no cell board found[/]")
-        for src in cells:
-            src.send(cmd, *parts)
-            if recorder:
-                recorder.meta(f"sent {src.info.rx_id} {cmd},{','.join(parts)}")
+    send_startup(args, sources, recorder, warn=lambda m: console.print(f"[yellow]{m}[/]"))
 
     footer = f"recording to {recorder.path}" if recorder else "not recording"
     footer += "   press 0-9 or a-z to mark an event   Ctrl-C to quit"
@@ -449,6 +409,8 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("--cell-dwell", type=_cell_dwell, metavar="F:BW[:S]",
                     help="send DWELL,<F>,<BW>[,<S>] (MHz, s) to cell boards at start: capture one "
                          "uplink channel back to back (P records, see sss dwell)")
+    sp.add_argument("--cal", help="calibration file to apply at start (default: <repo>/calibration/current.json)")
+    sp.add_argument("--no-cal", action="store_true", help="don't send the saved calibration at start")
     sp.add_argument("--duration", type=float, help="exit after S seconds (non-interactive runs)")
     sp.add_argument("--fake", action="store_true", help=argparse.SUPPRESS)
     sp.set_defaults(fn=cmd_monitor)
@@ -493,6 +455,8 @@ def build_parser() -> argparse.ArgumentParser:
     from .serve import add_serve_parser
     add_report_parser(sub)
     add_serve_parser(sub, probing)
+    from .calibrate import add_calibrate_parser
+    add_calibrate_parser(sub, probing)
     return p
 
 

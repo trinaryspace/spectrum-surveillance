@@ -1,0 +1,320 @@
+{
+ "id": "20261127-203602",
+ "setup": "bench: DevKitC-1 (ESP32-S3) PCB antenna, XIAO C5 omni 2.4 GHz antennas, no LNA, no divider, laptop USB hub, indoors",
+ "time": "2026-11-27 20:36:02",
+ "boards": {
+  "cell-hi": {
+   "port": "COM6",
+   "fw": "0.2.0"
+  },
+  "wifi": {
+   "port": "COM12",
+   "fw": "c9ccfe4-dirty"
+  },
+  "ble": {
+   "port": "COM14",
+   "fw": "0098752"
+  }
+ },
+ "params": {
+  "scan": "1840:2700:40",
+  "gains": [
+   60,
+   54,
+   48,
+   42
+  ],
+  "ism_gains": [
+   52,
+   48,
+   44,
+   40
+  ],
+  "margins": [
+   6,
+   8,
+   10,
+   12,
+   14
+  ],
+  "measure_s": 10.0
+ },
+ "steps": {
+  "main_gain": {
+   "sweep": {
+    "60": {
+     "floor_dbfs": -59.1,
+     "bands": {
+      "PCS uplink": -0.6,
+      "PCS downlink": 2.0,
+      "AWS downlink": 6.9,
+      "2.4 GHz ISM": 10.3,
+      "n41": 7.1
+     },
+     "cell_fullscale": 0.0,
+     "ism_fullscale": 0.004130605822187254,
+     "ism_max_peak_dbfs": -0.5,
+     "bins": 820,
+     "ack": "ACK"
+    },
+    "54": {
+     "floor_dbfs": -61.0,
+     "bands": {
+      "PCS uplink": -0.6,
+      "PCS downlink": 2.0,
+      "AWS downlink": 5.7,
+      "2.4 GHz ISM": 10.0,
+      "n41": 7.3
+     },
+     "cell_fullscale": 0.0,
+     "ism_fullscale": 0.003766851704996035,
+     "ism_max_peak_dbfs": -0.5,
+     "bins": 820,
+     "ack": "ACK"
+    },
+    "48": {
+     "floor_dbfs": -65.6,
+     "bands": {
+      "PCS uplink": -0.4,
+      "PCS downlink": 1.6,
+      "AWS downlink": 4.6,
+      "2.4 GHz ISM": 13.6,
+      "n41": 6.4
+     },
+     "cell_fullscale": 0.0,
+     "ism_fullscale": 0.0,
+     "ism_max_peak_dbfs": -1.5,
+     "bins": 820,
+     "ack": "ACK"
+    },
+    "42": {
+     "floor_dbfs": -63.2,
+     "bands": {
+      "PCS uplink": -0.3,
+      "PCS downlink": 0.5,
+      "AWS downlink": 2.0,
+      "2.4 GHz ISM": 8.9,
+      "n41": 3.7
+     },
+     "cell_fullscale": 0.0,
+     "ism_fullscale": 0.0003996802557953637,
+     "ism_max_peak_dbfs": -0.5,
+     "bins": 820,
+     "ack": "ACK"
+    }
+   },
+   "rule": "highest gain with <= 0.1% full-scale bin peaks outside ISM",
+   "chosen": 60
+  },
+  "ism_gain": {
+   "sweep": {
+    "52": {
+     "ism_fullscale": 0.006746031746031746,
+     "ism_max_peak_dbfs": -0.5,
+     "ism_above_floor_db": 13.4,
+     "ack": "ACK"
+    },
+    "48": {
+     "ism_fullscale": 0.003933910306845004,
+     "ism_max_peak_dbfs": -0.5,
+     "ism_above_floor_db": 10.7,
+     "ack": "ACK"
+    },
+    "44": {
+     "ism_fullscale": 0.002398081534772182,
+     "ism_max_peak_dbfs": -0.5,
+     "ism_above_floor_db": 11.1,
+     "ack": "ACK"
+    },
+    "40": {
+     "ism_fullscale": 0.0023603461841070024,
+     "ism_max_peak_dbfs": -0.5,
+     "ism_above_floor_db": 9.4,
+     "ack": "ACK"
+    }
+   },
+   "rule": "highest ISM gain with <= 0.05% full-scale bin peaks, else where the next lower gain cuts them by < 20 %",
+   "chosen": 44
+  },
+  "duty_margin": {
+   "sweep": {
+    "6": {
+     "quiet_busy": 0.07300796338831142,
+     "quiet_bins": 294,
+     "ack": "ACK"
+    },
+    "8": {
+     "quiet_busy": 0.041030091842947265,
+     "quiet_bins": 294,
+     "ack": "ACK"
+    },
+    "10": {
+     "quiet_busy": 0.027435007468421098,
+     "quiet_bins": 294,
+     "ack": "ACK"
+    },
+    "12": {
+     "quiet_busy": 0.016821579460513488,
+     "quiet_bins": 294,
+     "ack": "ACK"
+    },
+    "14": {
+     "quiet_busy": 0.016016588932959524,
+     "quiet_bins": 294,
+     "ack": "ACK"
+    }
+   },
+   "rule": "smallest margin with <= 1.5% idle busy in quiet bins, else where the next margin cuts it by < 20 %",
+   "chosen": 12
+  },
+  "spurs": [
+   {
+    "mhz": 2063,
+    "above_step_db": 8.4
+   },
+   {
+    "mhz": 2064,
+    "above_step_db": 9.0
+   },
+   {
+    "mhz": 2079,
+    "above_step_db": 6.7
+   },
+   {
+    "mhz": 2159,
+    "above_step_db": 8.0
+   },
+   {
+    "mhz": 2160,
+    "above_step_db": 8.2
+   },
+   {
+    "mhz": 2319,
+    "above_step_db": 7.7
+   },
+   {
+    "mhz": 2320,
+    "above_step_db": 9.3
+   },
+   {
+    "mhz": 2351,
+    "above_step_db": 8.1
+   },
+   {
+    "mhz": 2352,
+    "above_step_db": 7.8
+   },
+   {
+    "mhz": 2399,
+    "above_step_db": 7.9
+   }
+  ],
+  "dwell": {
+   "f_mhz": 1880,
+   "bw_mhz": 20,
+   "records": 1201,
+   "captures_per_s": 200.2,
+   "spacing_us_median": 4829.0,
+   "slice_us": 25.0,
+   "ack": "ACK"
+  },
+  "wifi": {
+   "1": {
+    "noise_dbm_median": -97,
+    "rssi_max": -86,
+    "records": 69
+   },
+   "2": {
+    "noise_dbm_median": -97.0,
+    "rssi_max": -57,
+    "records": 22
+   },
+   "3": {
+    "noise_dbm_median": -97,
+    "rssi_max": -55,
+    "records": 9
+   },
+   "4": {
+    "noise_dbm_median": -97,
+    "rssi_max": -59,
+    "records": 5
+   },
+   "5": {
+    "noise_dbm_median": -97,
+    "rssi_max": -62,
+    "records": 5
+   },
+   "6": {
+    "noise_dbm_median": -97,
+    "rssi_max": -62,
+    "records": 305
+   },
+   "7": {
+    "noise_dbm_median": -97,
+    "rssi_max": -40,
+    "records": 43
+   },
+   "8": {
+    "noise_dbm_median": -97.0,
+    "rssi_max": -39,
+    "records": 120
+   },
+   "9": {
+    "noise_dbm_median": -97,
+    "rssi_max": -40,
+    "records": 193
+   },
+   "10": {
+    "noise_dbm_median": -97,
+    "rssi_max": -60,
+    "records": 5
+   },
+   "11": {
+    "noise_dbm_median": -97.0,
+    "rssi_max": -57,
+    "records": 348
+   },
+   "36": {
+    "noise_dbm_median": -97.0,
+    "rssi_max": -64,
+    "records": 8
+   },
+   "40": {
+    "noise_dbm_median": -97,
+    "rssi_max": -84,
+    "records": 107
+   },
+   "149": {
+    "noise_dbm_median": -97,
+    "rssi_max": -33,
+    "records": 1693
+   },
+   "153": {
+    "noise_dbm_median": -97.0,
+    "rssi_max": -36,
+    "records": 1276
+   },
+   "157": {
+    "noise_dbm_median": -97.0,
+    "rssi_max": -37,
+    "records": 1304
+   },
+   "161": {
+    "noise_dbm_median": -97.0,
+    "rssi_max": -38,
+    "records": 1212
+   }
+  },
+  "ble": {
+   "adverts_per_s": 44.4,
+   "rssi_p10": -95,
+   "rssi_p50": -84,
+   "rssi_p90": -46
+  }
+ },
+ "apply": {
+  "cell_gain": 60,
+  "ism_gain": 44,
+  "duty_margin_db": 12
+ }
+}

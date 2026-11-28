@@ -15,48 +15,9 @@ import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
+from .startup import send_startup  # noqa: F401  (re-exported for callers)
 from .record import META, Recorder
 from .report import Binner, page_html
-
-
-def send_startup(args, sources: dict, recorder, warn=print) -> list[str]:
-    """The start-up commands `sss monitor` sends (--ahop/--hop/--wifi-ch, --cell-*). Returns what was sent."""
-    sent = []
-
-    def to(src, cmd, *parts):
-        src.send(cmd, *parts)
-        text = f"{src.info.rx_id} {cmd},{','.join(str(p) for p in parts)}"
-        sent.append(text)
-        if recorder:
-            recorder.meta(f"sent {text}")
-
-    wifi = sources.get("wifi")
-    channels = getattr(args, "channels", "ALL")
-    for opt, value, cmd in (("--ahop", getattr(args, "ahop", None), "AHOP"),
-                            ("--hop", getattr(args, "hop", None), "HOP"),
-                            ("--wifi-ch", getattr(args, "wifi_ch", None), "CH")):
-        if value is None or value is False:
-            continue
-        if wifi is None:
-            warn(f"{opt} given but no wifi board found")
-        elif cmd == "AHOP":
-            lo, _, hi = str(value).partition(":")
-            to(wifi, "AHOP", lo, hi or lo, channels)
-        elif cmd == "HOP":
-            to(wifi, "HOP", value, channels)
-        else:
-            to(wifi, "CH", value)
-    cells = [src for rx, src in sources.items() if rx.startswith("cell")]
-    for opt, value, cmd in (("--cell-gain", getattr(args, "cell_gain", None), "GAIN"),
-                            ("--cell-duty", getattr(args, "cell_duty", None), "DUTY"),
-                            ("--cell-scan", getattr(args, "cell_scan", None), "SCAN")):
-        if value is None:
-            continue
-        if not cells:
-            warn(f"{opt} given but no cell board found")
-        for src in cells:
-            to(src, cmd, *(value.split(":") if cmd == "SCAN" else [value]))
-    return sent
 
 
 class LiveServer:
@@ -238,6 +199,9 @@ def add_serve_parser(sub, probing) -> None:
     sp.add_argument("--cell-scan", metavar="LO:HI[:STEP]", help="send SCAN,<LO>,<HI>[,<STEP>] to cell boards at start")
     sp.add_argument("--cell-gain", type=_cell_gain, metavar="N|auto", help="send GAIN to cell boards at start")
     sp.add_argument("--cell-duty", type=_cell_duty, metavar="DBFS|auto", help="send DUTY to cell boards at start")
+    sp.add_argument("--cell-dwell", metavar="F:BW[:S]", help="send DWELL,<F>,<BW>[,<S>] to cell boards at start")
+    sp.add_argument("--cal", help="calibration file to apply at start (default: <repo>/calibration/current.json)")
+    sp.add_argument("--no-cal", action="store_true", help="don't send the saved calibration at start")
     sp.add_argument("--duration", type=float, help="exit after S seconds")
     sp.add_argument("--fake", action="store_true", help="synthetic boards, for trying the page")
     sp.set_defaults(fn=cmd_serve)

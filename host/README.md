@@ -196,3 +196,12 @@ after a crash. Decompress by hand with `zstd -dc file.sss.zst`.
 Direction finding is not built yet. Its seam is in `sss/pipeline.py`: an `AngleSource` (fed by the
 base board's `A` encoder records) and `Pipeline.detection_sinks`, which receive every detection with
 its host time and the bearing at that time.
+
+## Calibration
+
+`sss calibrate --setup "<what is connected>" [--apply]` sweeps the S3's main gain, ISM gain and duty
+margin, lists receiver spurs, checks the dwell rate and summarises the Wi-Fi/BLE boards. It takes about
+4 minutes. Results go to `calibration/<id>.json` and `.md` at the repo root. `--apply` also writes
+`calibration/current.json`, which `monitor` and `serve` send to the boards at start (`--no-cal` to
+skip, `--cal FILE` for another). The procedure for redoing it on the real RF chain, and the log of every
+bench measurement, are in [docs/calibration.md](../docs/calibration.md).
