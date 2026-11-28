@@ -213,6 +213,15 @@ def cmd_monitor(args) -> int:
                for rx, s in sources.items()]
     for t in threads:
         t.start()
+    if getattr(args, "ahop", None):
+        lo, _, hi = args.ahop.partition(":")
+        wifi = sources.get("wifi")
+        if wifi is None:
+            console.print("[yellow]--ahop given but no wifi board found[/]")
+        else:
+            wifi.send("AHOP", lo, hi or lo, args.channels)
+            if recorder:
+                recorder.meta(f"sent wifi AHOP,{lo},{hi or lo},{args.channels}")
     if args.hop:
         wifi = sources.get("wifi")
         if wifi is None:
@@ -236,6 +245,8 @@ def cmd_monitor(args) -> int:
         cell_cmds.append(("--cell-duty", "DUTY", [args.cell_duty]))
     if args.cell_scan:
         cell_cmds.append(("--cell-scan", "SCAN", args.cell_scan.split(":")))
+    if args.cell_dwell:
+        cell_cmds.append(("--cell-dwell", "DWELL", args.cell_dwell.split(":")))
     cells = [src for rx, src in sources.items() if rx.startswith("cell")]
     for opt, cmd, parts in cell_cmds:
         if not cells:
@@ -333,6 +344,24 @@ def cmd_raw(args) -> int:
     return 0
 
 
+def _cell_dwell(value: str) -> str:
+    parts = value.split(":")
+    if not (2 <= len(parts) <= 3 and all(p.isdigit() for p in parts)):
+        raise argparse.ArgumentTypeError("--cell-dwell takes F:BW[:S] in MHz and seconds, e.g. 1872:20:120")
+    return value
+
+
+def cmd_dwell(args) -> int:
+    from .dwell import analyze, format_window
+    out = sys.stdout
+    try:
+        for w in analyze(read_recording(args.file, include_meta=True), window_s=args.window):
+            out.write(format_window(w) + "\n")
+    except (KeyboardInterrupt, BrokenPipeError):
+        pass
+    return 0
+
+
 def cmd_timeline(args) -> int:
     out = sys.stdout
     try:
@@ -407,6 +436,8 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("--data", help="recording directory (default: <repo>/data or $SSS_DATA)")
     wg = sp.add_mutually_exclusive_group()
     wg.add_argument("--hop", type=int, metavar="MS", help="send HOP,<MS>,<channels> to the wifi board at start")
+    wg.add_argument("--ahop", metavar="MIN:MAX", help="adaptive hop (the board's default is 100:1000): "
+                    "send AHOP,<MIN>,<MAX>,<channels> to the wifi board at start")
     wg.add_argument("--wifi-ch", type=int, metavar="N", help="park the wifi board on channel N (sends CH,N)")
     sp.add_argument("--channels", default="ALL", help="ALL, 24, 5 or a list like 1:6:11 (with --hop)")
     sp.add_argument("--cell-scan", metavar="LO:HI[:STEP]",
@@ -415,6 +446,9 @@ def build_parser() -> argparse.ArgumentParser:
                     help="send GAIN,<N> or GAIN,auto to cell boards at start")
     sp.add_argument("--cell-duty", type=_cell_duty, metavar="DBFS|auto",
                     help="send DUTY,<dBFS> or DUTY,auto to cell boards at start, e.g. -42")
+    sp.add_argument("--cell-dwell", type=_cell_dwell, metavar="F:BW[:S]",
+                    help="send DWELL,<F>,<BW>[,<S>] (MHz, s) to cell boards at start: capture one "
+                         "uplink channel back to back (P records, see sss dwell)")
     sp.add_argument("--duration", type=float, help="exit after S seconds (non-interactive runs)")
     sp.add_argument("--fake", action="store_true", help=argparse.SUPPRESS)
     sp.set_defaults(fn=cmd_monitor)
@@ -442,6 +476,11 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("--top", type=int, default=5, help="Wi-Fi transmitters per row (default 5)")
     sp.set_defaults(fn=cmd_timeline)
 
+    sp = sub.add_parser("dwell", help="call / data / idle per window from the DWELL captures of a recording")
+    sp.add_argument("file")
+    sp.add_argument("--window", type=float, default=2.0, help="seconds per row (default 2)")
+    sp.set_defaults(fn=cmd_dwell)
+
     sp = sub.add_parser("raw", help="print raw lines from one board")
     probing(sp)
     sp.add_argument("rx_id")
@@ -449,6 +488,11 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("--hide", help="comma-separated record types to hide, e.g. T,W")
     sp.add_argument("--duration", type=float, help="exit after S seconds")
     sp.set_defaults(fn=cmd_raw)
+
+    from .report import add_report_parser
+    from .serve import add_serve_parser
+    add_report_parser(sub)
+    add_serve_parser(sub, probing)
     return p
 
 

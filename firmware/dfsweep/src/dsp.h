@@ -64,6 +64,9 @@ void dsp_bins_setup(struct dsp_bins *b, int64_t lo_hz, uint32_t rate_hz, int64_t
 void dsp_burst(const uint32_t *words, size_t count, float *psd, struct dsp_burst_stats *st,
 	       struct dsp_bins *b);
 
+/* Clear the accumulators (sum, peak, duty counts) and keep the bin map. */
+void dsp_bins_clear(struct dsp_bins *b);
+
 /* Fold the last burst's segments into peak and duty counts against @p thr (power per bin). */
 void dsp_bins_eval(struct dsp_bins *b, float thr);
 

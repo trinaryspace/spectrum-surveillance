@@ -107,7 +107,46 @@ config APP_TDD_SURVEY_BURSTS
 config APP_DUTY_MARGIN_DB
 	int "Duty threshold above the tracked noise floor (dB)"
 	range 1 40
-	default 6
+	default 10
+	help
+	  Bench (DevKitC PCB antenna, no LNA): idle PCS uplink read ~20 % busy at 6 dB,
+	  ~1.4 % at 10 dB, 0.1 % at 13 dB. Re-measure with the real RF chain
+	  (docs/calibration.md); DUTY,auto,<dB> changes it at run time.
+
+config APP_ISM_GAIN
+	int "Fixed receive gain index for the ISM steps (-1: the loop's gain)"
+	range -1 127
+	default 48
+	help
+	  A nearby access point clips the ADC at the gain the cell bands
+	  need. Measured on a DevKitC next to an AP: at 60 the 2.4 GHz
+	  captures hit full scale, at 50 only rarely, at 40 never; the cell
+	  bands lose SNR below 60. GAIN,<n>,ism changes it at run time.
+	  Needs CONFIG_ESP_SDR_RFTEST.
+
+config APP_DWELL_SAMPLES
+	int "Complex samples per DWELL capture"
+	range 1024 16380
+	default 16000
+	help
+	  Rounded down to a multiple of APP_DWELL_SLICES. 16000 is 400 us at
+	  40 MS/s (bandwidth 15-36 MHz), 1 ms at 16 MS/s (up to 14 MHz),
+	  200 us at 80 MS/s.
+
+config APP_DWELL_SLICES
+	int "Power slices per DWELL capture (P records)"
+	range 4 64
+	default 16
+
+config APP_DWELL_FLOOR_EVERY
+	int "Update the dwell floor every N captures"
+	range 1 1000
+	default 8
+
+config APP_DWELL_DEFAULT_S
+	int "DWELL duration when the command gives none (s)"
+	range 1 600
+	default 60
 
 config APP_CYCLE_MIN_MS
 	int "Shortest loop cycle in ms (0: as fast as the radio goes)"

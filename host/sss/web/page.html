@@ -1,0 +1,762 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>__SSS_TITLE__</title>
+<style>
+.viz-root {
+  color-scheme: light;
+  --page: #f9f9f7;
+  --surface-1: #fcfcfb;
+  --surface-2: #f3f2ee;
+  --text-primary: #0b0b0b;
+  --text-secondary: #52514e;
+  --text-muted: #898781;
+  --grid: #e1e0d9;
+  --axis: #c3c2b7;
+  --border: rgba(11,11,11,0.10);
+  --accent: #2a78d6;
+  --mark: #0b0b0b;
+  --nodata-a: #f3f2ee;
+  --nodata-b: #e9e8e2;
+  --critical: #d03b3b;
+  --warning: #fab219;
+  --good: #0ca30c;
+}
+@media (prefers-color-scheme: dark) {
+  :root:where(:not([data-theme="light"])) .viz-root {
+    color-scheme: dark;
+    --page: #0d0d0d;
+    --surface-1: #1a1a19;
+    --surface-2: #222220;
+    --text-primary: #f0efec;
+    --text-secondary: #c3c2b7;
+    --text-muted: #898781;
+    --grid: #2c2c2a;
+    --axis: #383835;
+    --border: rgba(255,255,255,0.10);
+    --accent: #3987e5;
+    --mark: #f0efec;
+    --nodata-a: #1f1f1e;
+    --nodata-b: #262624;
+  }
+}
+:root[data-theme="dark"] .viz-root {
+  color-scheme: dark;
+  --page: #0d0d0d;
+  --surface-1: #1a1a19;
+  --surface-2: #222220;
+  --text-primary: #f0efec;
+  --text-secondary: #c3c2b7;
+  --text-muted: #898781;
+  --grid: #2c2c2a;
+  --axis: #383835;
+  --border: rgba(255,255,255,0.10);
+  --accent: #3987e5;
+  --mark: #f0efec;
+  --nodata-a: #1f1f1e;
+  --nodata-b: #262624;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body.viz-root {
+  background: var(--page); color: var(--text-primary);
+  font: 14px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif;
+  --gutter: 270px;
+}
+main { max-width: 1500px; margin: 0 auto; padding: 20px 24px 60px; }
+h1 { font-size: 20px; font-weight: 600; margin: 0 0 4px; }
+h2 { font-size: 15px; font-weight: 600; margin: 0 0 2px; }
+.sub { color: var(--text-secondary); }
+.muted { color: var(--text-muted); }
+.card { background: var(--surface-1); border: 1px solid var(--border); border-radius: 8px; padding: 14px 16px;
+        margin: 14px 0; }
+.card-head { display: flex; align-items: baseline; justify-content: space-between; gap: 16px; flex-wrap: wrap;
+             margin-bottom: 10px; }
+.meta { display: flex; flex-wrap: wrap; gap: 6px 18px; margin-top: 8px; color: var(--text-secondary); }
+.meta b { color: var(--text-primary); font-weight: 600; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; }
+.chip { border: 1px solid var(--border); border-radius: 999px; padding: 1px 9px; font-size: 12px;
+        color: var(--text-secondary); background: var(--surface-2); }
+.chip.mark { color: var(--text-primary); font-weight: 600; }
+.controls { position: sticky; top: 0; z-index: 5; display: flex; flex-wrap: wrap; gap: 10px 22px;
+            align-items: center; padding: 10px 0; background: var(--page); border-bottom: 1px solid var(--border); }
+.seg { display: inline-flex; border: 1px solid var(--border); border-radius: 6px; overflow: hidden; }
+.seg button { font: inherit; font-size: 13px; border: 0; background: var(--surface-1); color: var(--text-secondary);
+              padding: 4px 10px; cursor: pointer; }
+.seg button + button { border-left: 1px solid var(--border); }
+.seg button[aria-pressed="true"] { background: var(--surface-2); color: var(--text-primary); font-weight: 600; }
+.ctl-label { font-size: 12px; color: var(--text-muted); margin-right: 6px; }
+.status { margin-left: auto; font-size: 12px; color: var(--text-muted); }
+.grid-row { display: grid; grid-template-columns: var(--gutter) minmax(0, 1fr); align-items: stretch; }
+.gutter { position: relative; padding-right: 10px; font-size: 12px; color: var(--text-secondary); }
+.plot { position: relative; }
+.wf canvas, .lane canvas { display: block; width: 100%; image-rendering: pixelated; }
+.wf .plot canvas { position: absolute; inset: 0; width: 100%; height: 100%; }
+.plot.hatch, .lane .plot {
+  background: repeating-linear-gradient(45deg, var(--nodata-a) 0 4px, var(--nodata-b) 4px 8px);
+}
+.wf { margin: 8px 0; }
+.wf .plot { border: 1px solid var(--border); }
+.wf .tick { position: absolute; right: 0; transform: translateY(-50%); font-variant-numeric: tabular-nums;
+            color: var(--text-muted); font-size: 11px; padding-right: 2px; }
+.wf .tick::after { content: ""; display: inline-block; width: 5px; border-top: 1px solid var(--axis);
+                   vertical-align: middle; margin-left: 3px; }
+.wf .band { position: absolute; right: 54px; border-right: 2px solid var(--axis); padding-right: 6px;
+            display: flex; align-items: center; justify-content: flex-end; text-align: right;
+            color: var(--text-secondary); font-size: 12px; line-height: 1.15; overflow: hidden; }
+.wf .span-title { position: absolute; left: 0; top: 0; font-weight: 600; color: var(--text-primary); }
+.marks { position: absolute; inset: 0; pointer-events: none; }
+.marks .ml { position: absolute; top: 0; bottom: 0; width: 0; border-left: 1px dashed var(--mark); opacity: .55; }
+.taxis { height: 36px; margin: 2px 0; }
+.taxis .plot { border-bottom: 1px solid var(--axis); }
+.taxis .tt { position: absolute; top: 19px; transform: translateX(-50%); font-size: 11px; color: var(--text-muted);
+             font-variant-numeric: tabular-nums; white-space: nowrap; }
+.taxis .tt::after { content: ""; position: absolute; left: 50%; top: 14px; height: 4px; border-left: 1px solid var(--axis); }
+.taxis .mk { position: absolute; top: 1px; transform: translateX(-50%); font-size: 11px; font-weight: 700;
+             background: var(--mark); color: var(--surface-1); border-radius: 3px; padding: 0 4px; line-height: 15px; }
+.lanes { position: relative; }
+.lane { height: 20px; margin: 0 0 2px; }
+.lane .gutter { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.lane .lname { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-primary); }
+.lane .laddr { flex: none; font-size: 11px; color: var(--text-muted); font-variant-numeric: tabular-nums; margin-left: auto; }
+.lane canvas { height: 20px; }
+.legend { display: flex; align-items: center; gap: 8px; font-size: 12px; color: var(--text-secondary); }
+.legend canvas { width: 160px; height: 10px; border-radius: 2px; border: 1px solid var(--border); }
+.legend .lt { font-variant-numeric: tabular-nums; color: var(--text-muted); }
+.legend .nd { display: inline-block; width: 18px; height: 10px; border: 1px solid var(--border);
+              background: repeating-linear-gradient(45deg, var(--nodata-a) 0 3px, var(--nodata-b) 3px 6px); }
+.lane-group-title { font-size: 12px; color: var(--text-muted); margin: 10px 0 4px; }
+table { border-collapse: collapse; width: 100%; font-size: 13px; }
+th, td { text-align: left; padding: 4px 8px; border-bottom: 1px solid var(--grid); white-space: nowrap; }
+th { color: var(--text-secondary); font-weight: 600; cursor: pointer; user-select: none; position: sticky; top: 0;
+     background: var(--surface-1); }
+th[aria-sort="ascending"]::after { content: " \25B2"; font-size: 10px; }
+th[aria-sort="descending"]::after { content: " \25BC"; font-size: 10px; }
+td.num, th.num { text-align: right; font-variant-numeric: tabular-nums; }
+td.wrap { white-space: normal; }
+.tablebox { max-height: 420px; overflow: auto; border: 1px solid var(--border); border-radius: 6px; }
+.cols { display: grid; grid-template-columns: repeat(auto-fit, minmax(420px, 1fr)); gap: 14px; }
+.tip { position: fixed; z-index: 20; pointer-events: none; background: var(--surface-1); color: var(--text-primary);
+       border: 1px solid var(--border); border-radius: 6px; padding: 6px 9px; font-size: 12px;
+       box-shadow: 0 4px 14px rgba(0,0,0,.18); display: none; max-width: 360px; }
+.tip .v { font-size: 14px; font-weight: 700; }
+.tip .s { color: var(--text-secondary); }
+.tip .t { color: var(--text-muted); font-variant-numeric: tabular-nums; }
+.status-ok::before, .status-bad::before { content: ""; display: inline-block; width: 8px; height: 8px;
+  border-radius: 50%; margin-right: 6px; vertical-align: 1px; }
+.status-ok::before { background: var(--good); }
+.status-bad::before { background: var(--critical); }
+.toast { position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%); background: var(--text-primary);
+         color: var(--surface-1); padding: 6px 14px; border-radius: 6px; font-size: 13px; display: none; z-index: 30; }
+.empty { color: var(--text-muted); padding: 8px 0; }
+</style>
+</head>
+<body class="viz-root">
+<main>
+  <header>
+    <h1 id="title"></h1>
+    <div class="meta" id="meta"></div>
+    <div class="chips" id="boards"></div>
+    <div class="chips" id="sent"></div>
+    <div class="chips" id="markchips"></div>
+  </header>
+  <div class="controls" role="toolbar">
+    <span><span class="ctl-label">Waterfall colour</span><span class="seg" id="seg-wf">
+      <button data-v="duty" aria-pressed="true">Busy %</button><button data-v="power">Power dBFS</button><button data-v="rel">dB vs typical</button>
+    </span></span>
+    <span><span class="ctl-label">Wi-Fi lanes</span><span class="seg" id="seg-lane">
+      <button data-v="fps" aria-pressed="true">Frames/s</button><button data-v="kbps">Data kB/s</button><button data-v="cps">Control/s</button><button data-v="rssi">RSSI</button>
+    </span></span>
+    <span><span class="ctl-label">Theme</span><span class="seg" id="seg-theme">
+      <button data-v="auto" aria-pressed="true">Auto</button><button data-v="light">Light</button><button data-v="dark">Dark</button>
+    </span></span>
+    <span class="status" id="status"></span>
+  </div>
+  <section class="card" id="sec-spectrum"></section>
+  <section class="card" id="sec-wifi"></section>
+  <section class="card" id="sec-ble"></section>
+  <section class="card" id="sec-boards"></section>
+  <section class="card" id="sec-inventory"></section>
+</main>
+<div class="tip" id="tip" role="status"></div>
+<div class="toast" id="toast"></div>
+<script id="sss-data" type="application/json">__SSS_DATA__</script>
+<script>
+'use strict';
+const MODE = '__SSS_MODE__';
+let D = JSON.parse(document.getElementById('sss-data').textContent);
+const S = { wf: 'duty', lane: 'fps' };
+
+// ---------------------------------------------------------------- colour (reference palette ramps)
+// Sequential blue, light->dark on the light surface; on dark the low end sits near the surface.
+const SEQ = {
+  light: ['#f4f8fd', '#cde2fb', '#9ec5f4', '#6da7ec', '#3987e5', '#256abf', '#184f95', '#0d366b'],
+  dark:  ['#1e2633', '#104281', '#1c5cab', '#2a78d6', '#3987e5', '#6da7ec', '#9ec5f4', '#cde2fb'],
+};
+// Diverging blue <-> red around a neutral grey (below typical = blue, above = red).
+const DIV = {
+  light: ['#184f95', '#3987e5', '#9ec5f4', '#f0efec', '#f2b0ae', '#e34948', '#a32f2f'],
+  dark:  ['#9ec5f4', '#3987e5', '#1c5cab', '#383835', '#a63b3b', '#e66767', '#f4a3a3'],
+};
+function isDark() {
+  const t = document.documentElement.dataset.theme;
+  if (t === 'dark') return true;
+  if (t === 'light') return false;
+  return window.matchMedia('(prefers-color-scheme: dark)').matches;
+}
+function rgb(h) { return [parseInt(h.slice(1, 3), 16), parseInt(h.slice(3, 5), 16), parseInt(h.slice(5, 7), 16)]; }
+function makeLut(stops) {
+  const c = stops.map(rgb), out = new Uint8ClampedArray(256 * 3);
+  for (let i = 0; i < 256; i++) {
+    const x = i / 255 * (c.length - 1), k = Math.min(c.length - 2, Math.floor(x)), f = x - k;
+    for (let j = 0; j < 3; j++) out[i * 3 + j] = c[k][j] + (c[k + 1][j] - c[k][j]) * f;
+  }
+  return out;
+}
+const LUTS = {};
+function lut(kind) {
+  const m = isDark() ? 'dark' : 'light', key = kind + m;
+  if (!LUTS[key]) LUTS[key] = makeLut((kind === 'div' ? DIV : SEQ)[m]);
+  return LUTS[key];
+}
+
+// ---------------------------------------------------------------- helpers
+function el(tag, cls, text) {
+  const e = document.createElement(tag);
+  if (cls) e.className = cls;
+  if (text !== undefined && text !== null) e.textContent = String(text);
+  return e;
+}
+function b64bytes(s) {
+  const bin = atob(s), out = new Uint8Array(bin.length);
+  for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+  return out;
+}
+const pad = n => String(n).padStart(2, '0');
+function fmtTime(relMs) {
+  if (D.t0_wall_ms !== null && D.t0_wall_ms !== undefined) {
+    const d = new Date(D.t0_wall_ms + relMs);
+    return pad(d.getHours()) + ':' + pad(d.getMinutes()) + ':' + pad(d.getSeconds());
+  }
+  const s = Math.round(relMs / 1000);
+  return '+' + Math.floor(s / 60) + ':' + pad(s % 60);
+}
+function fmtNum(v, unit) {
+  if (v === null || v === undefined) return 'no data';
+  const a = Math.abs(v);
+  const s = a >= 100 ? v.toFixed(0) : a >= 10 ? v.toFixed(1) : v.toFixed(2);
+  return unit ? s + ' ' + unit : s;
+}
+function totalMs() { return Math.max(1, D.nrows * D.bin_ms); }
+function quantile(sorted, q) {
+  if (!sorted.length) return null;
+  const i = Math.min(sorted.length - 1, Math.max(0, Math.round(q * (sorted.length - 1))));
+  return sorted[i];
+}
+
+// Decode spans once per data update; per-MHz "typical" = median power over time.
+function prep() {
+  const pw = [];
+  for (const sp of D.spans) {
+    const w = sp.hi - sp.lo;
+    sp.w = w;
+    sp.dutyA = b64bytes(sp.duty);
+    sp.meanA = b64bytes(sp.mean);
+    sp.typical = new Float32Array(w).fill(NaN);
+    const col = [];
+    for (let f = 0; f < w; f++) {
+      col.length = 0;
+      for (let r = 0; r < D.nrows; r++) { const m = sp.meanA[r * w + f]; if (m) col.push(m); }
+      if (col.length) {
+        col.sort((a, b) => a - b);
+        sp.typical[f] = quantile(col, 0.5) / 2 - 128;
+        if (pw.length < 400000) for (let i = 0; i < col.length; i += Math.max(1, col.length >> 5)) pw.push(col[i]);
+      }
+    }
+  }
+  pw.sort((a, b) => a - b);
+  D.pmin = pw.length ? quantile(pw, 0.02) / 2 - 128 : -80;
+  D.pmax = pw.length ? quantile(pw, 0.995) / 2 - 128 : -20;
+  if (D.pmax - D.pmin < 6) D.pmax = D.pmin + 6;
+}
+
+// Waterfall cell -> [t in 0..1 or -1 for no data, LUT kind]
+function cell(sp, r, f) {
+  const i = r * sp.w + f;
+  if (S.wf === 'duty') {
+    const d = sp.dutyA[i];
+    return d ? Math.sqrt((d - 1) / 254) : -1;
+  }
+  const m = sp.meanA[i];
+  if (!m) return -1;
+  const db = m / 2 - 128;
+  if (S.wf === 'power') return Math.min(1, Math.max(0, (db - D.pmin) / (D.pmax - D.pmin)));
+  const t = sp.typical[f];
+  return isNaN(t) ? -1 : Math.min(1, Math.max(0, (db - t + 12) / 24));
+}
+function cellText(sp, r, f) {
+  const i = r * sp.w + f;
+  const d = sp.dutyA[i], m = sp.meanA[i];
+  if (!m) return ['no data', ''];
+  const db = m / 2 - 128, rel = db - sp.typical[f];
+  const busy = d ? ((d - 1) / 254 * 100) : 0;
+  const parts = ['busy ' + busy.toFixed(1) + ' %', db.toFixed(1) + ' dBFS',
+                 (rel >= 0 ? '+' : '') + rel.toFixed(1) + ' dB vs typical'];
+  const lead = S.wf === 'duty' ? 0 : S.wf === 'power' ? 1 : 2;
+  return [parts[lead], parts.filter((_, k) => k !== lead).join(' · ')];
+}
+
+// ---------------------------------------------------------------- tooltip
+const tip = document.getElementById('tip');
+function showTip(ev, value, second, third) {
+  tip.replaceChildren(el('div', 'v', value));
+  if (second) tip.appendChild(el('div', 's', second));
+  if (third) tip.appendChild(el('div', 't', third));
+  tip.style.display = 'block';
+  const pad = 14, w = tip.offsetWidth, h = tip.offsetHeight;
+  let x = ev.clientX + pad, y = ev.clientY + pad;
+  if (x + w > window.innerWidth - 4) x = ev.clientX - w - pad;
+  if (y + h > window.innerHeight - 4) y = ev.clientY - h - pad;
+  tip.style.left = x + 'px'; tip.style.top = y + 'px';
+}
+function hideTip() { tip.style.display = 'none'; }
+
+// ---------------------------------------------------------------- pieces
+function marksOverlay() {
+  const o = el('div', 'marks');
+  for (const m of D.marks) {
+    const l = el('div', 'ml');
+    l.style.left = (m.t / totalMs() * 100) + '%';
+    o.appendChild(l);
+  }
+  return o;
+}
+function niceStep(ms, target) {
+  const steps = [1, 2, 5, 10, 15, 30, 60, 120, 300, 600, 900, 1800, 3600, 7200].map(s => s * 1000);
+  for (const s of steps) if (ms / s <= target) return s;
+  return steps[steps.length - 1];
+}
+function timeAxis() {
+  const row = el('div', 'grid-row taxis');
+  row.appendChild(el('div', 'gutter'));
+  const p = el('div', 'plot');
+  const tot = totalMs(), step = niceStep(tot, 10);
+  const wall0 = D.t0_wall_ms || 0;
+  const first = Math.ceil(wall0 / step) * step - wall0;
+  for (let t = first; t <= tot; t += step) {
+    const tt = el('div', 'tt', fmtTime(t));
+    tt.style.left = (t / tot * 100) + '%';
+    p.appendChild(tt);
+  }
+  for (const m of D.marks) {
+    const mk = el('div', 'mk', m.key);
+    mk.style.left = (m.t / tot * 100) + '%';
+    mk.title = 'mark ' + m.key + ' ' + (m.wall || fmtTime(m.t));
+    p.appendChild(mk);
+  }
+  row.appendChild(p);
+  return row;
+}
+function legend(kind, lo, hi, unit, note, nodata) {
+  const lg = el('div', 'legend');
+  const c = document.createElement('canvas');
+  c.width = 160; c.height = 1;
+  const ctx = c.getContext('2d'), img = ctx.createImageData(160, 1), L = lut(kind);
+  for (let x = 0; x < 160; x++) {
+    const k = Math.round(x / 159 * 255) * 3;
+    img.data[x * 4] = L[k]; img.data[x * 4 + 1] = L[k + 1]; img.data[x * 4 + 2] = L[k + 2]; img.data[x * 4 + 3] = 255;
+  }
+  ctx.putImageData(img, 0, 0);
+  if (unit) lg.appendChild(el('span', '', unit));
+  lg.appendChild(el('span', 'lt', lo));
+  lg.appendChild(c);
+  lg.appendChild(el('span', 'lt', hi));
+  if (note) lg.appendChild(el('span', 'muted', note));
+  if (nodata) { lg.appendChild(el('span', 'nd')); lg.appendChild(el('span', 'muted', nodata)); }
+  return lg;
+}
+function paint(canvas, W, H, valueAt, kind) {
+  canvas.width = Math.max(1, W); canvas.height = Math.max(1, H);
+  const ctx = canvas.getContext('2d'), img = ctx.createImageData(canvas.width, canvas.height), L = lut(kind);
+  const px = img.data;
+  for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) {
+    const t = valueAt(x, y), o = (y * W + x) * 4;
+    if (t < 0) { px[o + 3] = 0; continue; }
+    const k = Math.round(t * 255) * 3;
+    px[o] = L[k]; px[o + 1] = L[k + 1]; px[o + 2] = L[k + 2]; px[o + 3] = 255;
+  }
+  ctx.putImageData(img, 0, 0);
+}
+
+// ---------------------------------------------------------------- sections
+function renderHeader() {
+  document.getElementById('title').textContent =
+    (MODE === 'live' ? 'Live spectrum' : 'Spectrum report') + (D.name ? ' — ' + D.name : '');
+  const meta = document.getElementById('meta');
+  meta.replaceChildren();
+  const add = (k, v) => { const s = el('span'); s.appendChild(el('b', '', k + ' ')); s.appendChild(document.createTextNode(v)); meta.appendChild(s); };
+  if (D.start) add('From', D.start + ' to ' + (D.end || '?').slice(11));
+  add('Length', fmtDur(D.duration_s));
+  add('Time bins', fmtNum(D.bin_ms / 1000) + ' s × ' + D.nrows);
+  const boards = document.getElementById('boards');
+  boards.replaceChildren();
+  for (const h of D.health) boards.appendChild(el('span', 'chip', h.rx_id + (h.fw ? ' · fw ' + h.fw : '') + (h.port ? ' · ' + h.port : '')));
+  const sent = document.getElementById('sent');
+  sent.replaceChildren();
+  for (const s of D.sent) sent.appendChild(el('span', 'chip', 'sent ' + s));
+  const mc = document.getElementById('markchips');
+  mc.replaceChildren();
+  for (const m of D.marks) mc.appendChild(el('span', 'chip mark', 'mark ' + m.key + ' · ' + (m.wall || fmtTime(m.t))));
+  if (MODE === 'live') mc.appendChild(el('span', 'chip', 'press 0–9 or a–z on this page to mark an event'));
+}
+function fmtDur(s) {
+  s = Math.round(s || 0);
+  const h = Math.floor(s / 3600), m = Math.floor(s % 3600 / 60), x = s % 60;
+  return (h ? h + ' h ' : '') + (h || m ? m + ' min ' : '') + x + ' s';
+}
+
+function renderSpectrum() {
+  const sec = document.getElementById('sec-spectrum');
+  sec.replaceChildren();
+  const head = el('div', 'card-head');
+  const hl = el('div');
+  hl.appendChild(el('h2', '', 'Spectrum (S3 receiver)'));
+  hl.appendChild(el('div', 'sub', 'Time runs left to right; frequency upward. ' +
+    (S.wf === 'duty' ? 'Colour: share of the time each MHz was above the busy threshold (square-root scale).'
+     : S.wf === 'power' ? 'Colour: mean power per MHz.' : 'Colour: power against that MHz’s own median over the recording.')));
+  head.appendChild(hl);
+  if (S.wf === 'duty') head.appendChild(legend('seq', '0', '100 %', 'Busy', '1 % ≈ ¹⁄₁₀ of the bar', 'not measured'));
+  else if (S.wf === 'power') head.appendChild(legend('seq', D.pmin.toFixed(0), D.pmax.toFixed(0) + ' dBFS', 'Power', null, 'not measured'));
+  else head.appendChild(legend('div', '−12', '+12 dB', 'vs typical', null, 'not measured'));
+  sec.appendChild(head);
+  if (!D.spans.length) { sec.appendChild(el('div', 'empty', MODE === 'live' ? 'No spectrum (E) records yet (no cell board, or none sent).' : 'No spectrum (E) records in this recording.')); return; }
+  sec.appendChild(timeAxis());
+  for (const sp of D.spans) {
+    const row = el('div', 'grid-row wf');
+    const H = Math.max(130, Math.min(440, sp.w * 2));
+    row.style.height = H + 'px';
+    const g = el('div', 'gutter');
+    g.appendChild(el('div', 'span-title', sp.lo + '–' + sp.hi + ' MHz'));
+    const step = sp.w <= 100 ? 10 : sp.w <= 300 ? 50 : 100;
+    for (let f = Math.ceil(sp.lo / step) * step; f <= sp.hi; f += step) {
+      const t = el('div', 'tick', f);
+      t.style.top = ((sp.hi - f) / sp.w * 100) + '%';
+      g.appendChild(t);
+    }
+    for (const b of sp.bands) {
+      const bd = el('div', 'band', b.name);
+      bd.style.top = ((sp.hi - b.hi) / sp.w * 100) + '%';
+      bd.style.height = ((b.hi - b.lo) / sp.w * 100) + '%';
+      bd.style.left = '0';
+      bd.title = b.name + ' ' + b.lo + '–' + b.hi + ' MHz';
+      g.appendChild(bd);
+    }
+    row.appendChild(g);
+    const p = el('div', 'plot hatch');
+    const c = document.createElement('canvas');
+    paint(c, D.nrows, sp.w, (x, y) => cell(sp, x, sp.w - 1 - y), S.wf === 'rel' ? 'div' : 'seq');
+    c.setAttribute('role', 'img');
+    c.setAttribute('aria-label', 'Waterfall ' + sp.lo + ' to ' + sp.hi + ' MHz');
+    p.appendChild(c);
+    p.appendChild(marksOverlay());
+    p.addEventListener('pointermove', ev => {
+      const r = c.getBoundingClientRect();
+      const x = Math.floor((ev.clientX - r.left) / r.width * D.nrows);
+      const y = Math.floor((ev.clientY - r.top) / r.height * sp.w);
+      if (x < 0 || x >= D.nrows || y < 0 || y >= sp.w) { hideTip(); return; }
+      const f = sp.w - 1 - y, mhz = sp.lo + f;
+      const band = sp.bands.find(b => mhz >= b.lo && mhz < b.hi);
+      const [v, rest] = cellText(sp, x, f);
+      showTip(ev, v, mhz + ' MHz' + (band ? ' · ' + band.name : '') + (rest ? ' · ' + rest : ''),
+              fmtTime(x * D.bin_ms) + ' – ' + fmtTime((x + 1) * D.bin_ms));
+    });
+    p.addEventListener('pointerleave', hideTip);
+    row.appendChild(p);
+    sec.appendChild(row);
+  }
+  sec.appendChild(timeAxis());
+  sec.appendChild(bandTable());
+}
+
+// Table view of the waterfalls: per named band, busy and power over the recording.
+function bandTable() {
+  const rows = [];
+  for (const sp of D.spans) for (const b of sp.bands) {
+    const per = [];
+    let pw = 0, pn = 0;
+    for (let r = 0; r < D.nrows; r++) {
+      let s = 0, n = 0;
+      for (let f = b.lo - sp.lo; f < b.hi - sp.lo; f++) {
+        const i = r * sp.w + f, d = sp.dutyA[i], m = sp.meanA[i];
+        if (m) { s += d ? (d - 1) / 254 : 0; n++; pw += m / 2 - 128; pn++; }
+      }
+      if (n) per.push(s / n);
+    }
+    if (!per.length) continue;
+    const sorted = per.slice().sort((a, c) => a - c);
+    rows.push({ band: b.name, mhz: b.lo + '–' + b.hi, busy: 100 * per.reduce((a, c) => a + c, 0) / per.length,
+                p50: 100 * quantile(sorted, 0.5), max: 100 * sorted[sorted.length - 1], power: pn ? pw / pn : null });
+  }
+  const box = el('div');
+  box.appendChild(el('div', 'lane-group-title', 'Bands (table view of the waterfalls)'));
+  box.appendChild(table([
+    { k: 'band', t: 'Band' }, { k: 'mhz', t: 'MHz' },
+    { k: 'busy', t: 'Mean busy %', num: true, f: v => v.toFixed(1) },
+    { k: 'p50', t: 'Median busy %', num: true, f: v => v.toFixed(1) },
+    { k: 'max', t: 'Busiest bin %', num: true, f: v => v.toFixed(1) },
+    { k: 'power', t: 'Mean dBFS', num: true, f: v => v === null ? '' : v.toFixed(1) },
+  ], rows, 'busy'));
+  return box;
+}
+
+const LANE_METRIC = {
+  fps: { key: 'fps', unit: 'frames/s', log: true, label: 'Frames per second of listening (all kinds)' },
+  kbps: { key: 'kbps', unit: 'kB/s', log: true, label: 'Data bytes per second of listening (decodable frames only)' },
+  cps: { key: 'cps', unit: 'ctl/s', log: true, label: 'Control frames (Block Ack, RTS) per second of listening — shows traffic too fast for the C5 to decode' },
+  rssi: { key: 'rssi', unit: 'dBm', log: false, lo: -100, hi: -30, label: 'Strongest RSSI in each bin' },
+};
+function laneScale(lanes, key) {
+  let mx = 0;
+  for (const l of lanes) for (const v of l[key]) if (v !== null && v > mx) mx = v;
+  return mx || 1;
+}
+function laneT(v, m, mx) {
+  if (v === null || v === undefined) return -1;
+  if (!m.log) return Math.min(1, Math.max(0, (v - m.lo) / (m.hi - m.lo)));
+  return Math.min(1, Math.log10(1 + v) / Math.log10(1 + mx));
+}
+function lanesBlock(lanes, m, nameOf, subOf, nodataNote) {
+  const wrap = el('div');
+  const mx = m.log ? laneScale(lanes, m.key) : 0;
+  const head = el('div', 'card-head');
+  head.appendChild(el('div', 'sub', m.label + '.'));
+  head.appendChild(legend('seq', m.log ? '0' : String(m.lo), m.log ? fmtNum(mx) + ' ' + m.unit : m.hi + ' ' + m.unit,
+                          '', m.log ? 'log scale' : null, nodataNote));
+  wrap.appendChild(head);
+  wrap.appendChild(timeAxis());
+  const box = el('div', 'lanes');
+  for (const l of lanes) {
+    const row = el('div', 'grid-row lane');
+    const g = el('div', 'gutter');
+    const nm = el('span', 'lname', nameOf(l));
+    nm.title = nameOf(l) + ' · ' + subOf(l);
+    g.appendChild(nm);
+    g.appendChild(el('span', 'laddr', subOf(l)));
+    row.appendChild(g);
+    const p = el('div', 'plot');
+    const c = document.createElement('canvas');
+    const vals = l[m.key];
+    paint(c, D.nrows, 1, x => laneT(vals[x], m, mx), 'seq');
+    p.appendChild(c);
+    p.addEventListener('pointermove', ev => {
+      const r = c.getBoundingClientRect();
+      const x = Math.floor((ev.clientX - r.left) / r.width * D.nrows);
+      if (x < 0 || x >= D.nrows) { hideTip(); return; }
+      const v = vals[x];
+      showTip(ev, v === null ? (nodataNote || 'no data') : fmtNum(v, m.unit), nameOf(l) + ' · ' + subOf(l),
+              fmtTime(x * D.bin_ms) + ' – ' + fmtTime((x + 1) * D.bin_ms));
+    });
+    p.addEventListener('pointerleave', hideTip);
+    row.appendChild(p);
+    box.appendChild(row);
+  }
+  const ov = el('div', 'grid-row');
+  ov.style.position = 'absolute'; ov.style.inset = '0'; ov.style.pointerEvents = 'none';
+  ov.appendChild(el('div'));
+  const op = el('div', 'plot'); op.style.background = 'none';
+  op.appendChild(marksOverlay());
+  ov.appendChild(op);
+  box.appendChild(ov);
+  wrap.appendChild(box);
+  return wrap;
+}
+function renderWifi() {
+  const sec = document.getElementById('sec-wifi');
+  sec.replaceChildren();
+  sec.appendChild(el('h2', '', 'Wi-Fi transmitters (C5 receiver)'));
+  if (!D.wifi.length) { sec.appendChild(el('div', 'empty', 'No Wi-Fi records.')); return; }
+  const m = LANE_METRIC[S.lane];
+  const has = D.wifi.some(l => l[m.key].some(v => v !== null));
+  if (!has) sec.appendChild(el('div', 'empty', 'This recording has no ' + m.unit + ' values (older Wi-Fi firmware). Pick another metric.'));
+  sec.appendChild(lanesBlock(D.wifi, m, l => l.label, l => l.addr + ' · ch ' + l.ch, 'not listening on its channel'));
+}
+function renderBle() {
+  const sec = document.getElementById('sec-ble');
+  sec.replaceChildren();
+  sec.appendChild(el('h2', '', 'BLE devices (C5 receiver)'));
+  if (!D.ble.length) { sec.appendChild(el('div', 'empty', 'No BLE records.')); return; }
+  const m = S.lane === 'rssi' ? { key: 'rssi', unit: 'dBm', log: false, lo: -100, hi: -30, label: 'Mean RSSI of the adverts in each bin' }
+                              : { key: 'aps', unit: 'adverts/s', log: true, label: 'Advertisements heard per second (Wi-Fi metric buttons: RSSI switches this too)' };
+  sec.appendChild(lanesBlock(D.ble, m, l => l.label, l => l.addr + (l.random ? ' · random' : ''), 'not heard'));
+}
+function renderBoards() {
+  const sec = document.getElementById('sec-boards');
+  sec.replaceChildren();
+  sec.appendChild(el('h2', '', 'Boards'));
+  if (D.boards.length) {
+    const m = { key: 'lps', unit: 'lines/s', log: true, label: 'Lines received per second — gaps show as the lightest colour' };
+    sec.appendChild(lanesBlock(D.boards, m, l => l.rx_id, () => '', null));
+  }
+  const rows = D.health.map(h => {
+    const d = h.deltas || {};
+    const extra = Object.keys(d).filter(k => d[k]).map(k => k + ' +' + d[k]).join('  ');
+    const bad = h.n_gaps > 0 || h.reboots > 0 || (d.odrop || 0) > 50;
+    return { board: h.rx_id, fw: h.fw, lines: h.lines, gaps: h.n_gaps, longest: h.longest_gap_s,
+             reboots: h.reboots, rst: h.rst.join(','), counters: extra, ok: !bad };
+  });
+  sec.appendChild(el('div', 'lane-group-title', 'Health over the recording (counter changes from the boards’ N records)'));
+  sec.appendChild(table([
+    { k: 'ok', t: 'Status', f: v => v ? 'ok' : 'check', cls: v => v ? 'status-ok' : 'status-bad' },
+    { k: 'board', t: 'Board' }, { k: 'fw', t: 'Firmware' },
+    { k: 'lines', t: 'Lines', num: true }, { k: 'gaps', t: 'Gaps > 1 s', num: true },
+    { k: 'longest', t: 'Longest gap s', num: true, f: v => v ? v.toFixed(1) : '0' },
+    { k: 'reboots', t: 'Reboots', num: true }, { k: 'rst', t: 'Reset reason' },
+    { k: 'counters', t: 'Counter changes', wrap: true },
+  ], rows, null));
+}
+function renderInventory() {
+  const sec = document.getElementById('sec-inventory');
+  sec.replaceChildren();
+  const inv = D.inventory;
+  sec.appendChild(el('h2', '', 'Inventory'));
+  sec.appendChild(el('div', 'sub', inv.n_aps + ' access points · ' + inv.n_clients + ' other Wi-Fi transmitters · ' +
+    inv.n_ble + ' BLE addresses (random BLE addresses change every 10–20 min, so one device appears several times). Click a column to sort.'));
+  const cols = el('div', 'cols');
+  const box = (title, node) => { const b = el('div'); b.appendChild(el('div', 'lane-group-title', title)); b.appendChild(node); return b; };
+  cols.appendChild(box('Access points', table([
+    { k: 'ssid', t: 'SSID' }, { k: 'addr', t: 'BSSID' }, { k: 'ch', t: 'Ch', num: true },
+    { k: 'rssi', t: 'RSSI', num: true }, { k: 'frames', t: 'Frames', num: true }, { k: 'kinds', t: 'Kinds' },
+  ], inv.aps, 'rssi')));
+  cols.appendChild(box('Clients and other transmitters', table([
+    { k: 'label', t: 'Seen as' }, { k: 'addr', t: 'Address' }, { k: 'ch', t: 'Ch', num: true },
+    { k: 'rssi', t: 'RSSI', num: true }, { k: 'frames', t: 'Frames', num: true },
+    { k: 'ctl', t: 'Control', num: true, f: v => v === null ? '' : v },
+    { k: 'data_kb', t: 'Data kB', num: true, f: v => v === null ? '' : v },
+    { k: 'random', t: 'Random MAC', f: v => v ? 'yes' : '' },
+  ], inv.clients, 'frames')));
+  cols.appendChild(box('BLE devices', table([
+    { k: 'label', t: 'Device' }, { k: 'addr', t: 'Address' }, { k: 'adverts', t: 'Adverts', num: true },
+    { k: 'rssi', t: 'Best RSSI', num: true }, { k: 'random', t: 'Random', f: v => v ? 'yes' : '' },
+    { k: 'first', t: 'First', f: v => v ? v.slice(11) : '' }, { k: 'last', t: 'Last', f: v => v ? v.slice(11) : '' },
+  ], inv.ble, 'adverts')));
+  cols.appendChild(box('BLE addresses by maker', table([
+    { k: 0, t: 'Maker / name' }, { k: 1, t: 'Addresses', num: true },
+  ], inv.ble_makers, 1)));
+  sec.appendChild(cols);
+}
+
+// Sortable table; cells via textContent only (names come from the air).
+function table(cols, rows, sortKey) {
+  const wrap = el('div', 'tablebox');
+  const t = el('table'), thead = el('thead'), tb = el('tbody'), hr = el('tr');
+  let key = sortKey, desc = true;
+  const draw = () => {
+    const rs = rows.slice();
+    if (key !== null && key !== undefined) rs.sort((a, b) => {
+      const x = a[key], y = b[key];
+      if (x === y) return 0;
+      if (x === null || x === undefined) return 1;
+      if (y === null || y === undefined) return -1;
+      const c = (typeof x === 'number' && typeof y === 'number') ? x - y : String(x).localeCompare(String(y));
+      return desc ? -c : c;
+    });
+    tb.replaceChildren();
+    for (const r of rs) {
+      const tr = el('tr');
+      for (const c of cols) {
+        const v = r[c.k];
+        const td = el('td', (c.num ? 'num' : '') + (c.wrap ? ' wrap' : ''), c.f ? c.f(v) : (v === null || v === undefined ? '' : v));
+        if (c.cls) td.className += ' ' + c.cls(v);
+        tr.appendChild(td);
+      }
+      tb.appendChild(tr);
+    }
+    for (const th of hr.children) th.removeAttribute('aria-sort');
+    const i = cols.findIndex(c => c.k === key);
+    if (i >= 0) hr.children[i].setAttribute('aria-sort', desc ? 'descending' : 'ascending');
+  };
+  for (const c of cols) {
+    const th = el('th', c.num ? 'num' : '', c.t);
+    th.addEventListener('click', () => { if (key === c.k) desc = !desc; else { key = c.k; desc = !!c.num; } draw(); });
+    hr.appendChild(th);
+  }
+  thead.appendChild(hr); t.appendChild(thead); t.appendChild(tb); wrap.appendChild(t);
+  if (!rows.length) wrap.appendChild(el('div', 'empty', 'none'));
+  draw();
+  return wrap;
+}
+
+function renderAll() {
+  if (!D) return;
+  renderHeader(); renderSpectrum(); renderWifi(); renderBle(); renderBoards(); renderInventory();
+}
+
+// ---------------------------------------------------------------- controls
+function bindSeg(id, onPick) {
+  const seg = document.getElementById(id);
+  seg.addEventListener('click', ev => {
+    const b = ev.target.closest('button');
+    if (!b) return;
+    for (const x of seg.querySelectorAll('button')) x.setAttribute('aria-pressed', String(x === b));
+    onPick(b.dataset.v);
+  });
+}
+bindSeg('seg-wf', v => { S.wf = v; renderSpectrum(); });
+bindSeg('seg-lane', v => { S.lane = v; renderWifi(); renderBle(); });
+bindSeg('seg-theme', v => {
+  if (v === 'auto') delete document.documentElement.dataset.theme; else document.documentElement.dataset.theme = v;
+  renderAll();
+});
+window.matchMedia('(prefers-color-scheme: dark)').addEventListener('change', renderAll);
+{
+  const h = location.hash.replace('#', '');
+  if (h === 'dark' || h === 'light') {
+    document.documentElement.dataset.theme = h;
+    for (const x of document.querySelectorAll('#seg-theme button')) x.setAttribute('aria-pressed', String(x.dataset.v === h));
+  }
+}
+let resizeTimer = null;
+window.addEventListener('resize', () => { clearTimeout(resizeTimer); resizeTimer = setTimeout(renderAll, 200); });
+
+// ---------------------------------------------------------------- live mode
+const statusEl = document.getElementById('status');
+const toast = document.getElementById('toast');
+function flash(text) {
+  toast.textContent = text; toast.style.display = 'block';
+  clearTimeout(flash.t); flash.t = setTimeout(() => { toast.style.display = 'none'; }, 1500);
+}
+async function poll() {
+  try {
+    const r = await fetch('data.json', { cache: 'no-store' });
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    const y = window.scrollY;
+    D = await r.json();
+    prep(); renderAll();
+    window.scrollTo(0, y);
+    statusEl.className = 'status status-ok';
+    statusEl.textContent = 'live · updated ' + new Date().toLocaleTimeString();
+  } catch (e) {
+    statusEl.className = 'status status-bad';
+    statusEl.textContent = 'live · no connection to sss serve (' + e.message + ')';
+  }
+  setTimeout(poll, 2000);
+}
+if (MODE === 'live') {
+  document.addEventListener('keydown', async ev => {
+    if (ev.ctrlKey || ev.metaKey || ev.altKey || ev.key.length !== 1 || !/[0-9a-z]/i.test(ev.key)) return;
+    try {
+      const r = await fetch('mark', { method: 'POST', headers: { 'Content-Type': 'application/json' },
+                                      body: JSON.stringify({ key: ev.key }) });
+      flash(r.ok ? 'mark ' + ev.key + ' recorded' : 'mark failed (HTTP ' + r.status + ')');
+    } catch (e) { flash('mark failed: ' + e.message); }
+  });
+  poll();
+} else {
+  statusEl.textContent = 'report · generated from the recording';
+  prep(); renderAll();
+}
+</script>
+</body>
+</html>

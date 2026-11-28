@@ -24,5 +24,8 @@ sss = "sss.cli:main"
 [tool.setuptools.packages.find]
 include = ["sss*"]
 
+[tool.setuptools.package-data]
+sss = ["web/*"]
+
 [tool.pytest.ini_options]
 testpaths = ["tests"]

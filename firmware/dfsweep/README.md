@@ -16,6 +16,17 @@ With no commands from the host it streams, over and over:
 `SWEEP,on` adds `C` records (power of each carrier in a list; by default the whole US PCS, AWS
 and B41/n41 downlink bands), and `SURVEY` runs a one-off survey of any range.
 
+Since 0.2.0:
+
+- **Per-step duty floor.** `DUTY,auto` compares each step against its own noise floor, not one floor
+  for the whole scan, so a quiet band reads ~0 % busy wherever the receiver's response sits.
+- **ISM gain.** The two ISM steps run at their own gain (index 48 by default, `GAIN,<n>,ism`), so a
+  nearby access point does not clip the ADC while the cell bands keep gain 60.
+- **`DWELL,<f_mhz>,<bw_mhz>[,<s>]`** suspends the loop and captures one frequency back to back
+  (default 60 s), one `P` record per capture: power in 16 time slices and the occupied 1 MHz bins.
+  It is for telling a phone's voice call (a narrow burst every 20 or 40 ms) from data (wide,
+  irregular) on its uplink channel; `sss dwell <recording>` does the analysis. `DWELL,off` ends it.
+
 The receiver is the S3's Wi-Fi radio: no calibration in dBm, only **dBFS** (relative to the
 10-bit ADC's full scale) at a fixed gain index. Compare levels between frequencies, over time and
 between boards with the same gain; do not read them as absolute power.

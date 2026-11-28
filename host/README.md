@@ -127,6 +127,41 @@ firmware sent byte counts, and `x` vs baseline). The baseline is the median of t
 A 2-hour recording takes about 1.5 minutes. Pipe it to a file or `| findstr "\["` to see only
 the marked steps.
 
+### `sss report <file> [-o out.html] [--bin S] [--max-rows N]`
+
+Writes one self-contained HTML file (no network needed to open it) next to the recording, or to
+`-o`. Top to bottom:
+
+- **Header**: start and end time, boards and firmware, commands sent, the key marks.
+- **Spectrum waterfalls** from the S3's E records, one per scanned stretch of spectrum, with the
+  US bands named on the side. Time runs left to right and frequency upward, so every section shares
+  one time axis. Colour: busy % (square-root scale), mean power in dBFS, or dB against that MHz's
+  own median ("vs typical", which makes short events stand out). Below them, a band table with the
+  same data in numbers.
+- **Wi-Fi lanes**: the 15 most active transmitters, one row each, coloured by frames/s, data kB/s,
+  control frames/s, or RSSI. All rates are per second of *listening* on the transmitter's channel.
+  Hatched means the board was not on that channel.
+- **BLE lanes**: the 10 most heard addresses, shown as adverts/s or RSSI.
+- **Boards**: lines/s per board, and a health table (gaps > 1 s, reboots, reset reason, counter
+  changes).
+- **Inventory**: access points, clients, BLE devices and makers. Click a column to sort.
+
+Marks show as numbered chips on the time axes and dashed lines through every plot. Hovering any cell
+shows its time, frequency or device, and value. Theme follows the OS; the buttons override it, and
+`report.html#dark` opens in dark mode. Bins start at `--bin` seconds (default 1) and double until
+there are at most `--max-rows` of them (default 800). A 7-minute recording gives 1 s bins and
+0.5 MB in ~6 s. The 2-hour recording gives 16 s bins and 1.4 MB in ~70 s.
+
+### `sss serve [--port 8765] [--host 127.0.0.1] [--window 600] [--bin 2]`
+
+The same page, live: reads the boards like `monitor`, records unless `--no-record`, and serves the
+page on <http://127.0.0.1:8765/>. It takes the same start-up options as `monitor`: `--wifi-ch`,
+`--hop`/`--ahop` with `--channels`, `--cell-scan`, `--cell-gain`, `--cell-duty`. The page refreshes
+every 2 s and keeps the last `--window` seconds. Press a digit or letter **on the page** to mark an
+event: it goes into the recording just like monitor's marks. `--fake` shows synthetic boards. The
+page has no authentication, so give `--host 0.0.0.0` only on a network you trust. That is how a Pi
+inside the rotating head would serve it to a laptop over Ethernet.
+
 ### `sss raw <rx_id>`
 
 Prints the raw lines of one board, for debugging. `--hide T,W` drops record types,
@@ -150,6 +185,9 @@ after a crash. Decompress by hand with `zstd -dc file.sss.zst`.
 | `sss/emitters.py` | `EmitterTable`: Wi-Fi / BLE detections, labels, aging, size cap |
 | `sss/activity.py` | `Activity`: per-transmitter rates per second of listening, ISM / n41 duty, baselines |
 | `sss/timeline.py` | `timeline()`: per-step rows of a recording (`sss timeline`) |
+| `sss/report.py` | `Binner`: time-binned spectrum / Wi-Fi / BLE / board data; `sss report` |
+| `sss/serve.py` | `LiveServer`, `send_startup`: `sss serve` |
+| `sss/web/page.html` | the report / live page (inline CSS + JS; data embedded or polled) |
 | `sss/pipeline.py` | `Pipeline.feed(host_ns, rx_id, line)`: per-board state and emitter updates |
 | `sss/view.py` | rich renderables |
 | `sss/fake.py` | `FakeBoard`, `fake_session`: synthetic data for tests and `--fake` |

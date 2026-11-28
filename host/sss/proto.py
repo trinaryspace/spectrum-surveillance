@@ -157,6 +157,23 @@ class IsmBins:
 
 
 @dataclass(frozen=True, slots=True)
+class Dwell:
+    """One DWELL capture: power per time slice (dBFS, None = no data) and occupied 1 MHz bins."""
+    t_us: int           # start of the capture
+    f_khz: int
+    bw_khz: int
+    slice_ns: int
+    pow: tuple          # dBFS per slice, float or None
+    occ: int            # 1 MHz bins of [f - bw/2, f + bw/2) above the duty threshold
+    clipped: int        # samples at ADC full scale
+    type = "P"
+
+    @property
+    def slice_us(self) -> float:
+        return self.slice_ns / 1000.0
+
+
+@dataclass(frozen=True, slots=True)
 class Burst:
     t_us: int
     f_khz: int
@@ -187,7 +204,7 @@ class Probe:
 
 
 Record = Union[Hello, Tick, Ack, Err, Counters, WifiTx, Ssid, Channel, BleAdv, Frame154,
-               Carrier, IsmBins, Burst, Encoder, Probe]
+               Carrier, IsmBins, Dwell, Burst, Encoder, Probe]
 
 # Records that carry a detection (something heard on the air).
 DETECTIONS = (WifiTx, BleAdv, Frame154, Carrier, IsmBins)
@@ -294,6 +311,14 @@ def _p_wifi(t, f):
                   _mac(f[6]), _mac(f[7]), nd, dbytes, phy, nc)
 
 
+def _p_dwell(t, f):
+    raw = _hex(f[3])
+    if not raw:
+        raise ProtoError("P: no slices")
+    pw = tuple((b / 2 - 128) if b else None for b in raw)
+    return Dwell(t, _int(f[0]), _int(f[1]), _int(f[2]), pw, _int(f[4]), _int(f[5]))
+
+
 def _p_ssid(t, f):
     raw = _hex(f[1])
     return Ssid(t, _mac(f[0]), raw.decode("utf-8", errors="replace"), raw)
@@ -322,6 +347,7 @@ _PARSERS: dict[str, tuple[int | None, Callable]] = {
     "C": (5, _p_carrier),
     "E": (6, lambda t, f: IsmBins(t, _int(f[0]), _int(f[1]), _int(f[2]), _hex(f[3]), _hex(f[4]),
                                   _hex(f[5]))),
+    "P": (6, lambda t, f: _p_dwell(t, f)),
     "R": (4, lambda t, f: Burst(t, _int(f[0]), _int(f[1]), _int(f[2]), _b64(f[3]))),
     "A": (2, lambda t, f: Encoder(t, _int(f[0]), _int(f[1]))),
     "X": (3, lambda t, f: Probe(t, _int(f[0]), _int(f[1]), _int(f[2]))),

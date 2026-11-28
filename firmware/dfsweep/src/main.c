@@ -6,7 +6,9 @@
  * C and E records (docs/protocol.md) over USB CDC-ACM.
  *
  * One measurement loop on the main thread: an optional continuous survey
- * (E records), the carrier list (C records) and the ISM band (E records).
+ * (E records), the carrier list (C records) and the ISM band (E records, at
+ * their own gain). DWELL suspends the loop and captures one frequency back to
+ * back (P records: power envelope and occupied bandwidth per capture).
  * Commands arrive on the protocol's reader thread; the ones that touch the
  * radio (SURVEY, GAIN) are queued to the loop and run between two steps.
  */
@@ -58,6 +60,10 @@ static struct {
 	uint32_t scan_start, scan_stop, scan_step;
 	bool duty_fixed;
 	int duty_dbfs;
+	int duty_margin; /* dB above the step's floor, DUTY,auto */
+	/* DWELL request (reader thread) and stop flag; the loop runs it. */
+	bool dwell_req, dwell_stop;
+	uint32_t dwell_mhz, dwell_bw, dwell_s;
 } cfg = {
 	/* Whole US downlink bands, as a start: PCS, AWS-1/3, B41/n41. */
 	.list = {{1962500, 65000}, {2155000, 90000}, {2593000, 194000}},
@@ -68,6 +74,7 @@ static struct {
 	.scan_start = CONFIG_APP_SCAN_START_MHZ,
 	.scan_stop = CONFIG_APP_SCAN_STOP_MHZ,
 	.scan_step = CONFIG_APP_SCAN_STEP_MHZ,
+	.duty_margin = CONFIG_APP_DUTY_MARGIN_DB,
 };
 
 enum job_type {
@@ -83,17 +90,34 @@ K_MSGQ_DEFINE(jobs, sizeof(struct job), 4, 4);
 
 /* N counters. */
 static volatile uint32_t c_steps, c_sps, c_caps, c_tune_err, c_cap_err, c_tune_us, c_dsp_us,
-	c_cyc_ms;
+	c_cyc_ms, c_dwell_cps;
+static volatile bool dwell_active;
 
 static volatile bool radio_ok;
 static uint32_t cur_mhz;
 static int cur_ret = -EAGAIN;
 
-/* Noise floor per rate (dB per 1 MHz bin), for the duty threshold. */
-static struct {
+/*
+ * Noise floor (dB per 1 MHz bin) per LO position and rate, for the duty
+ * threshold: the receiver's response is not flat (about 10 dB between 1.9 and
+ * 2.4 GHz), so one floor for the whole scan sat below the noise of the
+ * louder steps. Keyed by LO to 10 MHz, so fine SURVEY steps share entries.
+ */
+#define FLOOR_SLOTS 256
+struct floor_slot {
+	uint32_t key; /* 0: empty */
 	bool valid;
+	uint16_t visits;
 	float db;
-} floor_est[2];
+};
+#define FLOOR_SETTLE_VISITS 10U
+static struct floor_slot floors[FLOOR_SLOTS];
+static unsigned int floor_victim;
+
+/* Receive gain of the loop and of the ISM steps (ISM_GAIN_SAME: the loop's). */
+#define ISM_GAIN_SAME (-2)
+static int main_gain = ESP_SDR_RX_GAIN_AUTO;
+static int ism_gain = ISM_GAIN_SAME;
 
 static struct dsp_bins bins;
 static float psd[DSP_NFFT];
@@ -135,9 +159,33 @@ static int capture(enum esp_sdr_rate rate, struct esp_sdr_rx_burst *b)
 	return ret;
 }
 
-static int rate_slot(enum esp_sdr_rate rate)
+static struct floor_slot *floor_slot(uint32_t lo_mhz, enum esp_sdr_rate rate)
 {
-	return rate == ESP_SDR_RATE_40MSPS ? 1 : 0;
+	uint32_t key = (lo_mhz / 10U) * 8U + (uint32_t)rate + 1U;
+	struct floor_slot *empty = NULL;
+
+	for (unsigned int i = 0; i < FLOOR_SLOTS; i++) {
+		if (floors[i].key == key) {
+			return &floors[i];
+		}
+		if (floors[i].key == 0U && empty == NULL) {
+			empty = &floors[i];
+		}
+	}
+	if (empty == NULL) {
+		empty = &floors[floor_victim];
+		floor_victim = (floor_victim + 1U) % FLOOR_SLOTS;
+	}
+	empty->key = key;
+	empty->valid = false;
+	return empty;
+}
+
+static void floor_reset(void)
+{
+	for (unsigned int i = 0; i < FLOOR_SLOTS; i++) {
+		floors[i].valid = false;
+	}
 }
 
 static float db_to_lin(float db)
@@ -145,35 +193,34 @@ static float db_to_lin(float db)
 	return powf(10.0f, db / 10.0f);
 }
 
-static float duty_threshold(enum esp_sdr_rate rate)
+static float duty_threshold(const struct floor_slot *slot)
 {
-	int slot = rate_slot(rate);
 	bool fixed;
-	int dbfs;
+	int dbfs, margin;
 
 	k_mutex_lock(&cfg_lock, K_FOREVER);
 	fixed = cfg.duty_fixed;
 	dbfs = cfg.duty_dbfs;
+	margin = cfg.duty_margin;
 	k_mutex_unlock(&cfg_lock);
 	if (fixed) {
 		return db_to_lin((float)dbfs);
 	}
-	if (!floor_est[slot].valid) {
-		/* The first step after boot or a gain change has no floor yet: duty 0. */
+	if (!slot->valid) {
+		/* A step's first visit after boot or a gain change has no floor yet: duty 0. */
 		return INFINITY;
 	}
-	return db_to_lin(floor_est[slot].db + (float)CONFIG_APP_DUTY_MARGIN_DB);
+	return db_to_lin(slot->db + (float)margin);
 }
 
 /*
- * Floor tracker: the 25th percentile of a step's bin means. It follows a
- * lower value at once and rises by at most 0.05 dB per step, so a band that
- * is busy end to end does not drag it up.
+ * Floor tracker: the 25th percentile of a step's bin means, smoothed over the
+ * first visits, then rate-limited both ways (see below).
  */
-static void floor_update(enum esp_sdr_rate rate, const struct dsp_bins *b)
+static void floor_update(struct floor_slot *slot, const struct dsp_bins *b)
 {
 	float v[DSP_MAX_BINS];
-	int n = 0, slot = rate_slot(rate);
+	int n = 0;
 
 	for (int i = 0; i < b->n; i++) {
 		float p = dsp_bin_mean(b, i);
@@ -195,11 +242,18 @@ static void floor_update(enum esp_sdr_rate rate, const struct dsp_bins *b)
 	}
 	float q = v[n / 4];
 
-	if (!floor_est[slot].valid || q < floor_est[slot].db) {
-		floor_est[slot].db = q;
-		floor_est[slot].valid = true;
+	if (!slot->valid) {
+		slot->db = q;
+		slot->valid = true;
+		slot->visits = 1U;
+	} else if (slot->visits < FLOOR_SETTLE_VISITS) {
+		slot->db += 0.3f * (q - slot->db); /* settle: the first visits may be off */
+		slot->visits++;
 	} else {
-		floor_est[slot].db += MIN(q - floor_est[slot].db, 0.05f);
+		/* Down at most 0.5 dB a visit, so one bad capture (e.g. right after a
+		 * large retune) cannot pin the floor low; up at most 0.1 dB, so a band
+		 * busy end to end does not drag it up quickly. */
+		slot->db += CLAMP(q - slot->db, -0.5f, 0.1f);
 	}
 }
 
@@ -259,6 +313,8 @@ static void e_step(uint32_t lo_mhz, enum esp_sdr_rate rate, uint32_t w0, uint32_
 	uint32_t rate_hz = esp_sdr_rx_rate_hz(rate);
 	struct esp_sdr_rx_burst burst;
 	struct dsp_burst_stats st;
+	struct floor_slot *slot = floor_slot(lo_mhz, rate);
+	float thr = duty_threshold(slot);
 	int64_t t0 = -1;
 
 	if (w1 <= w0 || tune(lo_mhz) != 0) {
@@ -276,13 +332,13 @@ static void e_step(uint32_t lo_mhz, enum esp_sdr_rate rate, uint32_t w0, uint32_
 		uint32_t d0 = k_cycle_get_32();
 
 		dsp_burst(burst.words, burst.count, psd, &st, &bins);
-		dsp_bins_eval(&bins, duty_threshold(rate));
+		dsp_bins_eval(&bins, thr);
 		c_dsp_us = k_cyc_to_us_floor32(k_cycle_get_32() - d0);
 	}
 	if (bins.segments == 0U) {
 		return;
 	}
-	floor_update(rate, &bins);
+	floor_update(slot, &bins);
 	emit_e(t0, w0, &bins);
 	c_steps++;
 }
@@ -312,13 +368,32 @@ static void survey(uint32_t start, uint32_t stop, uint32_t step)
 	survey_steps(start, stop, step, false);
 }
 
+/* Set the receive gain for the next captures, only when it changes (fixed gains need librftest). */
+static void switch_gain(int idx)
+{
+	if (!IS_ENABLED(CONFIG_ESP_SDR_RFTEST) || idx == esp_sdr_rx_get_gain()) {
+		return;
+	}
+	if (idx >= 0) {
+		idx = MIN(idx, esp_sdr_rx_gain_max());
+	}
+	(void)esp_sdr_rx_set_gain(idx);
+}
+
+/*
+ * The ISM band at its own gain: a nearby access point drives the ADC to full
+ * scale at the gain the cell bands need. Floors are per step, so they stay
+ * valid across the switch.
+ */
 static void ism_steps(void)
 {
 	uint32_t c1 = CONFIG_APP_ISM_CENTRE1_MHZ, c2 = CONFIG_APP_ISM_CENTRE2_MHZ;
 	uint32_t split = (c1 + c2 + 1U) / 2U;
 
+	switch_gain(ism_gain == ISM_GAIN_SAME ? main_gain : ism_gain);
 	e_step(c1, RATE_ISM, ISM_LO_MHZ, split, 1);
 	e_step(c2, RATE_ISM, split, ISM_HI_MHZ, 1);
+	switch_gain(main_gain);
 }
 
 static int cmp_float(const void *a, const void *b)
@@ -419,10 +494,231 @@ static int apply_gain(int idx)
 	}
 	ret = esp_sdr_rx_set_gain(idx);
 	if (ret == 0) {
-		/* New gain, new floor. */
-		floor_est[0].valid = floor_est[1].valid = false;
+		main_gain = idx;
+		/* New gain, new floors. */
+		floor_reset();
 	}
 	return ret;
+}
+
+static int apply_ism_gain(int idx)
+{
+	if (idx >= 0 && !IS_ENABLED(CONFIG_ESP_SDR_RFTEST)) {
+		return -ENOTSUP;
+	}
+	if (idx > esp_sdr_rx_gain_max()) {
+		return -EINVAL;
+	}
+	ism_gain = idx;
+	floor_reset();
+	return 0;
+}
+
+/* ---------------------------------------------------------------- dwell */
+
+#define DWELL_SLICES     CONFIG_APP_DWELL_SLICES
+#define DWELL_SAMPLES    (CONFIG_APP_DWELL_SAMPLES / DWELL_SLICES * DWELL_SLICES)
+#define DWELL_FFT_SAMPLES (4U * DSP_NFFT)
+#define DWELL_MAX_BW_MHZ 40U
+#define DWELL_MAX_S      600U
+
+BUILD_ASSERT(CONFIG_APP_DWELL_SAMPLES >= 4 * 256, "APP_DWELL_SAMPLES below one occupancy FFT");
+BUILD_ASSERT(CONFIG_APP_DWELL_SAMPLES <= ESP_SDR_SAMPLES_MAX, "APP_DWELL_SAMPLES above one dump bank");
+BUILD_ASSERT(DSP_MAX_SEGS >= 4, "occupancy needs 4 FFT segments");
+
+/* Narrowest native rate whose span covers the dwell bandwidth with room for the filter edges. */
+static enum esp_sdr_rate dwell_rate(uint32_t bw_mhz)
+{
+	if (bw_mhz <= 14U && esp_sdr_rx_rate_hz(ESP_SDR_RATE_16MSPS) != 0U) {
+		return ESP_SDR_RATE_16MSPS;
+	}
+	return bw_mhz <= 36U ? ESP_SDR_RATE_40MSPS : ESP_SDR_RATE_80MSPS;
+}
+
+static void ack_dwell(uint32_t f, uint32_t bw, uint32_t s, bool on)
+{
+	rec_t r;
+
+	rec_begin(&r, "ACK");
+	rec_str(&r, "DWELL");
+	if (on) {
+		rec_u32(&r, f);
+		rec_u32(&r, bw);
+		rec_u32(&r, s);
+	} else {
+		rec_str(&r, "off");
+	}
+	rec_end(&r);
+}
+
+/* Start offset of the DWELL_FFT_SAMPLES window centred on slice @p s. */
+static size_t dwell_window(int s, size_t per)
+{
+	int64_t c = (int64_t)s * (int64_t)per + (int64_t)per / 2 - (int64_t)DWELL_FFT_SAMPLES / 2;
+
+	return (size_t)CLAMP(c, 0, (int64_t)(DWELL_SAMPLES - DWELL_FFT_SAMPLES));
+}
+
+/*
+ * One dwell: tune once, narrow the analog filter to the dwell bandwidth, then
+ * capture back to back until the time is up or DWELL,off / a new DWELL. Per
+ * capture: power of each time slice (all of the filtered band, DC removed),
+ * and the 1 MHz bins of [f - bw/2, f + bw/2) above the duty threshold in the
+ * loudest slice's neighbourhood (occupied bandwidth). The floor of this LO
+ * is learnt from the quietest slice's neighbourhood every few captures.
+ */
+static void dwell_run(uint32_t f_mhz, uint32_t bw_mhz, uint32_t secs)
+{
+	enum esp_sdr_rate rate = dwell_rate(bw_mhz);
+	uint32_t rate_hz = esp_sdr_rx_rate_hz(rate);
+	const size_t per = DWELL_SAMPLES / DWELL_SLICES;
+	uint32_t slice_ns = (uint32_t)((uint64_t)per * 1000000000ULL / rate_hz);
+	uint32_t cap_us = (uint32_t)((uint64_t)DWELL_SAMPLES * 1000000ULL / rate_hz);
+	uint32_t bw_lo, bw_hi;
+	struct floor_slot *slot;
+	int64_t t_end, mark_ms;
+	uint32_t caps = 0, mark_caps = 0;
+
+	if (tune(f_mhz) != 0) {
+		proto_err("DWELL", "tune");
+		return;
+	}
+	esp_sdr_rx_bandwidth_range(&bw_lo, &bw_hi);
+	(void)esp_sdr_rx_set_bandwidth(CLAMP(bw_mhz + 2U, bw_lo, bw_hi));
+	dsp_bins_setup(&bins, (int64_t)f_mhz * HZ_PER_MHZ, rate_hz,
+		       (int64_t)f_mhz * HZ_PER_MHZ - (int64_t)bw_mhz * HZ_PER_MHZ / 2, BIN_HZ,
+		       (int)bw_mhz, MIN(HALF_SPAN, rate_hz / 2U), GUARD);
+	slot = floor_slot(f_mhz, rate);
+	dwell_active = true;
+	ack_dwell(f_mhz, bw_mhz, secs, true);
+	t_end = k_uptime_get() + (int64_t)secs * 1000;
+	mark_ms = k_uptime_get();
+
+	for (;;) {
+		struct esp_sdr_rx_burst burst;
+		struct dsp_burst_stats st;
+		uint64_t acc[DWELL_SLICES];
+		uint8_t slice_db[DWELL_SLICES];
+		int32_t sum_i = 0, sum_q = 0;
+		uint32_t clipped = 0;
+		int loud = 0, quiet = 0;
+		bool stop;
+		int64_t now;
+
+		k_mutex_lock(&cfg_lock, K_FOREVER);
+		stop = cfg.dwell_stop || cfg.dwell_req;
+		cfg.dwell_stop = false;
+		k_mutex_unlock(&cfg_lock);
+		now = k_uptime_get();
+		if (stop || now >= t_end) {
+			break;
+		}
+		if (now - mark_ms >= 1000) {
+			c_dwell_cps = (uint32_t)(((uint64_t)(caps - mark_caps) * 1000U) /
+						 (uint64_t)(now - mark_ms));
+			mark_ms = now;
+			mark_caps = caps;
+		}
+		c_caps++;
+		if (esp_sdr_rx_capture(rate, DWELL_SAMPLES, &burst) != 0 || burst.count < DWELL_SAMPLES) {
+			c_cap_err++;
+			continue;
+		}
+		int64_t t_cap = proto_now_us() - (int64_t)cap_us;
+		uint32_t d0 = k_cycle_get_32();
+
+		for (size_t j = 0; j < DWELL_SAMPLES; j++) {
+			int32_t i = esp_sdr_rx_i(burst.words[j]), q = esp_sdr_rx_q(burst.words[j]);
+
+			sum_i += i;
+			sum_q += q;
+			clipped += (i >= 511 || i <= -511 || q >= 511 || q <= -511) ? 1U : 0U;
+		}
+		int32_t dc_i = sum_i / (int32_t)DWELL_SAMPLES, dc_q = sum_q / (int32_t)DWELL_SAMPLES;
+
+		for (int s = 0; s < DWELL_SLICES; s++) {
+			const uint32_t *w = &burst.words[(size_t)s * per];
+			uint64_t a = 0;
+
+			for (size_t j = 0; j < per; j++) {
+				int32_t i = esp_sdr_rx_i(w[j]) - dc_i, q = esp_sdr_rx_q(w[j]) - dc_q;
+
+				a += (uint64_t)(i * i + q * q);
+			}
+			acc[s] = a;
+			if (a > acc[loud]) {
+				loud = s;
+			}
+			if (a < acc[quiet]) {
+				quiet = s;
+			}
+		}
+		for (int s = 0; s < DWELL_SLICES; s++) {
+			/* Full scale: a complex tone of amplitude 512 is 0 dBFS, as dsp.h. */
+			slice_db[s] = enc_db((float)acc[s] / ((float)per * 512.0f * 512.0f));
+		}
+
+		/* Occupied 1 MHz bins around the loudest slice. */
+		float thr = duty_threshold(slot);
+		uint32_t occ = 0;
+
+		dsp_bins_clear(&bins);
+		dsp_burst(&burst.words[dwell_window(loud, per)], DWELL_FFT_SAMPLES, psd, &st, &bins);
+		dsp_bins_eval(&bins, thr);
+		for (int i = 0; i < bins.n; i++) {
+			float p = dsp_bin_mean(&bins, i);
+
+			occ += (p >= 0.0f && p > thr) ? 1U : 0U;
+		}
+		/* The floor from the quietest slice, the first capture and then every few. */
+		if (!slot->valid || caps % CONFIG_APP_DWELL_FLOOR_EVERY == 0U) {
+			dsp_bins_clear(&bins);
+			dsp_burst(&burst.words[dwell_window(quiet, per)], DWELL_FFT_SAMPLES, psd, &st,
+				  &bins);
+			dsp_bins_eval(&bins, INFINITY);
+			floor_update(slot, &bins);
+		}
+		c_dsp_us = k_cyc_to_us_floor32(k_cycle_get_32() - d0);
+
+		rec_t r;
+
+		rec_begin_at(&r, "P", t_cap);
+		rec_u32(&r, f_mhz * 1000U);
+		rec_u32(&r, bw_mhz * 1000U);
+		rec_u32(&r, slice_ns);
+		rec_hex(&r, slice_db, DWELL_SLICES);
+		rec_u32(&r, occ);
+		rec_u32(&r, MIN(clipped, 65535U));
+		rec_end(&r);
+		caps++;
+		c_steps++;
+	}
+
+	dwell_active = false;
+	c_dwell_cps = 0;
+	(void)esp_sdr_rx_set_bandwidth(CONFIG_APP_RX_BW_MHZ);
+	ack_dwell(0, 0, 0, false);
+}
+
+/* Run a requested dwell (and any that replaces it), then return to the loop. */
+static void dwell_poll(void)
+{
+	for (;;) {
+		uint32_t f, bw, s;
+
+		k_mutex_lock(&cfg_lock, K_FOREVER);
+		if (!cfg.dwell_req) {
+			k_mutex_unlock(&cfg_lock);
+			return;
+		}
+		cfg.dwell_req = false;
+		cfg.dwell_stop = false;
+		f = cfg.dwell_mhz;
+		bw = cfg.dwell_bw;
+		s = cfg.dwell_s;
+		k_mutex_unlock(&cfg_lock);
+		dwell_run(f, bw, s);
+	}
 }
 
 /* ---------------------------------------------------------------- jobs (loop thread) */
@@ -450,17 +746,22 @@ static void service_jobs(void)
 			ack_survey(&j);
 			break;
 		case JOB_GAIN: {
-			int ret = apply_gain(j.a);
+			int ret = j.b ? apply_ism_gain(j.a) : apply_gain(j.a);
 
 			if (ret == 0) {
 				rec_t r;
 
 				rec_begin(&r, "ACK");
 				rec_str(&r, "GAIN");
-				if (j.a < 0) {
+				if (j.a == ISM_GAIN_SAME) {
+					rec_str(&r, "same");
+				} else if (j.a < 0) {
 					rec_str(&r, "auto");
 				} else {
 					rec_i32(&r, j.a);
+				}
+				if (j.b) {
+					rec_str(&r, "ism");
 				}
 				rec_end(&r);
 			} else {
@@ -637,9 +938,17 @@ static void cmd_gain(int argc, char **argv)
 	struct job j = {.type = JOB_GAIN};
 	uint32_t idx;
 
-	if (argc == 2 && strcmp(argv[1], "auto") == 0) {
+	/* GAIN,<n|auto>   GAIN,<n|auto|same>,ism (the ISM steps' own gain; same = the loop's). */
+	j.b = argc == 3 && strcmp(argv[2], "ism") == 0;
+	if (argc != 2 && !j.b) {
+		proto_err("GAIN", "args");
+		return;
+	}
+	if (strcmp(argv[1], "auto") == 0) {
 		j.a = ESP_SDR_RX_GAIN_AUTO;
-	} else if (argc == 2 && parse_u32(argv[1], &idx) && idx <= 127U) {
+	} else if (j.b && strcmp(argv[1], "same") == 0) {
+		j.a = ISM_GAIN_SAME;
+	} else if (parse_u32(argv[1], &idx) && idx <= 127U) {
 		j.a = (int32_t)idx;
 	} else {
 		proto_err("GAIN", "args");
@@ -669,15 +978,28 @@ static void cmd_role(int argc, char **argv)
 	proto_err("ROLE", "args");
 }
 
-/* DUTY,auto: tracked floor + margin.  DUTY,<dBFS>: fixed threshold per 1 MHz bin, e.g. -70. */
+/* DUTY,auto[,<margin dB>]: tracked floor + margin.  DUTY,<dBFS>: fixed threshold per 1 MHz bin, e.g. -70. */
 static void cmd_duty(int argc, char **argv)
 {
 	char *end;
 	long v;
 
-	if (argc == 2 && strcmp(argv[1], "auto") == 0) {
+	if ((argc == 2 || argc == 3) && strcmp(argv[1], "auto") == 0) {
+		int margin = -1;
+
+		if (argc == 3) {
+			v = strtol(argv[2], &end, 10);
+			if (argv[2][0] == '\0' || *end != '\0' || v < 1 || v > 40) {
+				proto_err("DUTY", "margin");
+				return;
+			}
+			margin = (int)v;
+		}
 		k_mutex_lock(&cfg_lock, K_FOREVER);
 		cfg.duty_fixed = false;
+		if (margin > 0) {
+			cfg.duty_margin = margin;
+		}
 		k_mutex_unlock(&cfg_lock);
 		proto_ack(argc, argv);
 		return;
@@ -694,6 +1016,48 @@ static void cmd_duty(int argc, char **argv)
 		}
 	}
 	proto_err("DUTY", "args");
+}
+
+/*
+ * DWELL,<f_mhz>,<bw_mhz>[,<seconds>]: suspend the loop and capture f back to
+ * back (P records). The loop ACKs when it starts and sends ACK,DWELL,off when
+ * it ends. DWELL,off ends it early. A new DWELL replaces a running one.
+ */
+static void cmd_dwell(int argc, char **argv)
+{
+	uint32_t f, bw, s = CONFIG_APP_DWELL_DEFAULT_S;
+
+	if (argc == 2 && strcmp(argv[1], "off") == 0) {
+		bool active;
+
+		k_mutex_lock(&cfg_lock, K_FOREVER);
+		cfg.dwell_req = false;
+		active = dwell_active;
+		cfg.dwell_stop = active;
+		k_mutex_unlock(&cfg_lock);
+		if (!active) {
+			proto_ack(argc, argv);
+		}
+		return;
+	}
+	if (argc < 3 || argc > 4 || !parse_u32(argv[1], &f) || !parse_u32(argv[2], &bw) ||
+	    (argc == 4 && !parse_u32(argv[3], &s)) || f < ESP_SDR_FREQ_MIN_MHZ ||
+	    f > ESP_SDR_FREQ_MAX_MHZ || bw < 1U || bw > DWELL_MAX_BW_MHZ || s < 1U ||
+	    s > DWELL_MAX_S) {
+		proto_err("DWELL", "args");
+		return;
+	}
+	if (!radio_ok) {
+		proto_err("DWELL", "noradio");
+		return;
+	}
+	k_mutex_lock(&cfg_lock, K_FOREVER);
+	cfg.dwell_mhz = f;
+	cfg.dwell_bw = bw;
+	cfg.dwell_s = s;
+	cfg.dwell_req = true;
+	cfg.dwell_stop = dwell_active;
+	k_mutex_unlock(&cfg_lock);
 }
 
 /*
@@ -737,7 +1101,11 @@ static bool radio_init(void)
 			printk("dfsweep: fixed gain failed (%d), AGC\n", ret);
 		}
 	}
-	printk("dfsweep: radio ready, gain %d (max %d)\n", esp_sdr_rx_get_gain(),
+	main_gain = esp_sdr_rx_get_gain();
+	ism_gain = (CONFIG_APP_ISM_GAIN >= 0 && IS_ENABLED(CONFIG_ESP_SDR_RFTEST))
+			   ? MIN(CONFIG_APP_ISM_GAIN, esp_sdr_rx_gain_max())
+			   : ISM_GAIN_SAME;
+	printk("dfsweep: radio ready, gain %d, ISM gain %d (max %d)\n", main_gain, ism_gain,
 	       esp_sdr_rx_gain_max());
 	return true;
 }
@@ -760,6 +1128,7 @@ int main(void)
 	proto_register_cmd("ROLE", cmd_role);
 	proto_register_cmd("DUTY", cmd_duty);
 	proto_register_cmd("USJ", cmd_usj);
+	proto_register_cmd("DWELL", cmd_dwell);
 	proto_register_counter("steps", &c_steps);
 	proto_register_counter("sps", &c_sps);
 	proto_register_counter("caps", &c_caps);
@@ -768,6 +1137,7 @@ int main(void)
 	proto_register_counter("tune_us", &c_tune_us);
 	proto_register_counter("dsp_us", &c_dsp_us);
 	proto_register_counter("cyc_ms", &c_cyc_ms);
+	proto_register_counter("dwell_cps", &c_dwell_cps);
 	proto_init("cell-hi");
 
 	radio_ok = radio_init();
@@ -786,6 +1156,7 @@ int main(void)
 		int n;
 
 		service_jobs();
+		dwell_poll();
 		k_mutex_lock(&cfg_lock, K_FOREVER);
 		scan = cfg.scan;
 		sweep = cfg.sweep;

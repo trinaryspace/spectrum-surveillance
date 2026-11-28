@@ -77,6 +77,7 @@ Firmware: `firmware/common/proto`. Host: `host/sss/proto.py`. Change all three t
 | --- | --- | --- |
 | `C` | `f_khz,bw_khz,p_dbfs,gain_idx,clipped` | Power of one carrier |
 | `E` | `f0_khz,bin_khz,n,p_mean_hex,p_peak_hex,duty_hex` | Band powers in 1 MHz bins (survey steps and the ISM scan) |
+| `P` | `f_khz,bw_khz,slice_ns,pow_hex,occ,clipped` | One `DWELL` capture: power per time slice and occupied bandwidth |
 | `R` | `f_khz,rate,gain_idx,iq_base64` | Raw burst for cell-ID decode (not implemented yet) |
 
 - `C`: `p_dbfs` has one decimal. `gain_idx` is -1 under AGC. `clipped` is the largest per-burst count of
@@ -87,7 +88,31 @@ Firmware: `firmware/common/proto`. Host: `host/sss/proto.py`. Change all three t
   so dBFS = v/2 - 128 (-127.5 to -0.5 in 0.5 dB steps); `v = 0` means no data for that bin.
   `p_peak` is the highest single-segment power (3.2 us segments at 80 MS/s, 6.4 us at 40 MS/s).
   `duty_hex`: one byte per bin, `round(255 * fraction of segments above the duty threshold)`.
-- Counters in `N`: `steps`, `sps` (steps/s), `caps`, `tune_err`, `cap_err`, `tune_us`, `dsp_us`, `cyc_ms`.
+- Duty threshold (`DUTY,auto`, firmware 0.2+): the noise floor of *that* step (LO position and rate,
+  to 10 MHz) + a margin (default 10 dB, `DUTY,auto,<dB>`; see docs/calibration.md). The floor is the
+  25th percentile of the step's bin means, smoothed over its first 10 visits, then limited to -0.5 dB
+  and +0.1 dB per visit (one bad capture after a large retune cannot pin it low); a step's first
+  visit after boot or a gain change has no floor yet and reports duty 0. Firmware 0.1 shared one floor across the whole scan, which sat below
+  the noise of the louder steps (the receiver's response is about 10 dB higher at 2.4 GHz than at
+  1.9 GHz). `DUTY,<dBFS>` is one fixed threshold for every bin.
+- ISM gain (firmware 0.2+): the two ISM steps run at their own gain (default index 48, `GAIN,<n>,ism`),
+  the survey, carriers and dwell at the main gain (default 60). ISM `E` values are at the ISM gain, so
+  compare them with each other, not with the cell bands. `C` records report the main gain.
+- `P` (firmware 0.2+, only during `DWELL`): one record per capture, sent back to back.
+  - `t_us`: start of the capture. `f_khz`, `bw_khz`: the dwell's centre and bandwidth.
+  - `pow_hex`: one byte per time slice (16 by default), `v = round(2*(dBFS+128))` as `E`, `v = 0` no
+    data. Slice power is the whole capture band after the analog filter (set to the dwell bandwidth + 2
+    MHz), DC removed; full scale as `E` (a complex tone of amplitude 512 is 0 dBFS).
+  - `slice_ns`: slice length. The rate follows the bandwidth: up to 14 MHz 16 MS/s (16000 samples,
+    1 ms per capture, 62.5 us slices), up to 36 MHz 40 MS/s (400 us, 25 us slices), up to 40 MHz
+    80 MS/s (200 us, 12.5 us slices).
+  - `occ`: 1 MHz bins of `[f - bw/2, f + bw/2)` above the duty threshold in a 1024-sample window around
+    the capture's loudest slice (occupied bandwidth in MHz). The dwell's floor is learnt from the
+    quietest slice's window every 8 captures.
+  - `clipped`: samples at ADC full scale in the capture (capped at 65535).
+  - About 75 bytes per record; at a few hundred captures/s that is 20-40 kB/s on the USB port.
+- Counters in `N`: `steps`, `sps` (steps/s), `caps`, `tune_err`, `cap_err`, `tune_us`, `dsp_us`, `cyc_ms`,
+  `dwell_cps` (captures/s of the running dwell, 0 otherwise; dwell captures also count in `steps`).
 
 ## Base and probing — not implemented yet
 
@@ -113,7 +138,9 @@ Same line rules, at most 127 bytes. The board answers with `ACK` or `ERR`.
 | `LIST,<f_khz>:<bw_khz>,...` | cell | Replace the carrier list (`LIST,+,...` appends, `LIST` clears; max 16) |
 | `SWEEP,<on\|off>` | cell | Loop over the carrier list as `C` records |
 | `ISM,<on\|off>` | cell | Include the 2.4 GHz scan in the loop (default on) |
-| `GAIN,<idx\|auto>` | cell | Fixed gain index or AGC |
-| `DUTY,<auto\|dbfs>` | cell | Duty-cycle threshold: tracked noise floor + 6 dB, or fixed |
+| `GAIN,<idx\|auto>` | cell | Fixed gain index or AGC (survey, carriers, dwell) |
+| `GAIN,<idx\|auto\|same>,ism` | cell | Gain of the ISM steps only (`same`: the main gain); firmware 0.2+ |
+| `DUTY,auto[,<margin_dB>]` or `DUTY,<dbfs>` | cell | Duty-cycle threshold: the step's tracked noise floor + margin (default 10 dB), or one fixed dBFS value |
+| `DWELL,<f_mhz>,<bw_mhz>[,<s>]` / `DWELL,off` | cell | Suspend the loop and capture one frequency back to back for `s` seconds (default 60, max 600; bw 1-40 MHz), as `P` records. `ACK,DWELL,f,bw,s` when it starts, `ACK,DWELL,off` when it ends; a new `DWELL` replaces a running one; queued `SURVEY`/`GAIN` run after it. Firmware 0.2+ |
 | `ROLE,<cell-lo\|cell-hi>` | cell | Set `rx_id` (RAM only), then sends `H` |
 | `USJ` | cell | Hand the USB port back to USB-Serial-JTAG for reflashing |

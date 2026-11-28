@@ -206,6 +206,17 @@ void dsp_burst(const uint32_t *words, size_t count, float *psd, struct dsp_burst
 	}
 }
 
+void dsp_bins_clear(struct dsp_bins *b)
+{
+	for (int i = 0; i < b->n; i++) {
+		b->sum[i] = 0.0f;
+		b->peak[i] = 0.0f;
+		b->above[i] = 0;
+	}
+	b->segments = 0;
+	b->last_segments = 0;
+}
+
 void dsp_bins_eval(struct dsp_bins *b, float thr)
 {
 	for (int i = 0; i < b->n; i++) {
