@@ -272,11 +272,15 @@ def _p_ack(t, f):
     return Ack(t, f[0], tuple(f[1:]))
 
 
+# W frame kinds, in display order: beacon, probe response, probe request, data, other management, control.
+WIFI_KINDS = "BRQDMC"
+
+
 def _p_wifi(t, f):
     if len(f) not in (8, 11, 12):
         raise ProtoError(f"W: expected 8, 11 or 12 fields after t_us, got {len(f)}")
     kinds = f[5]
-    if not kinds or any(c not in "BRQDMC" for c in kinds):
+    if not kinds or any(c not in WIFI_KINDS for c in kinds):
         raise ProtoError(f"bad kinds {kinds!r}")
     nd = dbytes = nc = None
     phy = ""

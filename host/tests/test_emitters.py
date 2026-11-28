@@ -148,3 +148,13 @@ def test_hidden_ssid_does_not_overwrite_known_name():
     t2 = EmitterTable()
     feed(t2, f"S,1,{AP_MAC},", 0)                                  # hidden first: kept as hidden
     assert t2.ssid_of(AP_MAC) == ""
+
+
+def test_control_frame_kind_in_tables():
+    t = EmitterTable()
+    ap, cli = "28:94:01:0f:18:35", "38:fc:98:5c:b9:94"
+    t.update(parse(f"W,1,149,-35,-35,2,-97,BD,{ap},{ap},1,300,g,0"), 1_000_000)
+    t.update(parse(f"W,2,149,-34,-34,1,-97,D,{cli},{ap},0,0,g,0"), 2_000_000)
+    t.update(parse(f"W,3,149,-34,-34,9,-97,C,{cli},00:00:00:00:00:00,0,0,g,9"), 3_000_000)
+    aps, clients = t.wifi_rows(4_000_000)
+    assert any(r for r in aps + clients)

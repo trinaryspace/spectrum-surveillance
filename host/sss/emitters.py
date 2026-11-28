@@ -9,7 +9,7 @@ import math
 from collections import OrderedDict
 from dataclasses import dataclass, field
 
-from .proto import (ZERO_MAC, BleAdv, Ssid, WifiTx, is_bogus_transmitter, is_hidden_ssid,
+from .proto import (WIFI_KINDS, ZERO_MAC, BleAdv, Ssid, WifiTx, is_bogus_transmitter, is_hidden_ssid,
                     is_locally_administered)
 
 NS = 1_000_000_000
@@ -260,7 +260,7 @@ class EmitterTable:
         for addr, es in by_addr.items():
             best = max(es, key=lambda e: (e.rssi_max, e.count))
             latest = max(es, key=lambda e: e.last_ns)
-            kinds = "".join(sorted({k for e in es for k in e.kinds}, key="BRQDM".index))
+            kinds = "".join(sorted({k for e in es for k in e.kinds}, key=WIFI_KINDS.index))
             is_ap = "B" in kinds or "R" in kinds
             bssid = next((e.bssid for e in sorted(es, key=lambda e: -e.last_ns) if e.bssid != ZERO_MAC),
                          ZERO_MAC)
