@@ -209,7 +209,8 @@ def run(boards: dict, setup: str, scan: str = "1840:2700:40", gains=(60, 54, 48,
                       "measure_s": measure_s},
            "steps": {}, "apply": {}}
     t_start = time.monotonic()
-    cell = next((b for rx, b in boards.items() if rx.startswith("cell")), None)
+    # The analyzer (cell-hi) when there are two S3s; the watcher's gain comes from the same run (TODO: its own).
+    cell = boards.get("cell-hi") or next((b for rx, b in boards.items() if rx.startswith("cell")), None)
     wifi = boards.get("wifi")
     if cell is not None and wifi is not None:
         # Same auto-setup as monitor/serve: the ISM plan is centred on the strongest 2.4 GHz AP.

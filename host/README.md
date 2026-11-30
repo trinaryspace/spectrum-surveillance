@@ -47,7 +47,7 @@ Opening a port never resets the board: RTS (which resets an ESP over USB-Serial-
 
 ```
 sss monitor [--record/--no-record] [--data DIR] [--hop MS [--channels ALL|24|5|1:6:11] | --wifi-ch N]
-            [--cell-scan LO:HI[:STEP]] [--cell-gain N|auto]
+            [--cell-scan LO:HI[:STEP]] [--watch LO:HI[:STEP]|off] [--cell-gain N|auto]
             [--cell-duty DBFS|auto] [--age S] [--rows N] [--duration S]
 ```
 
@@ -74,6 +74,11 @@ Emitters not heard for `--age` seconds (default 60) disappear. `--rows` caps eac
 
 `--wifi-ch 149` parks the wifi board on one channel (`CH,149`): every frame on that channel is
 heard, which makes the activity rates of one network much less noisy.
+With two S3 boards, discovery names them `cell-hi` (the analyzer: n41 survey, 2.4 GHz band,
+`--cell-scan`) and `cell-lo` (the PCS uplink watcher; the higher USB serial number, unless one already
+reports `cell-lo`), and start-up sends the watcher `ROLE,cell-lo`, `ISM,off`, `SWEEP,off` and
+`SCAN,1850,1915,40` (`--watch LO:HI[:STEP]` changes the band, `--watch off` treats both alike).
+`--cell-dwell` then goes to the watcher only, so the analyzer keeps scanning (`sss/startup.py`).
 `--cell-gain 40` (or `auto`) sends `GAIN,40` to the cell boards at start, e.g. to stop a strong
 nearby AP from clipping the ADC. Measured on the DevKitC: below 60 the cell bands lose SNR quickly
 (AWS +6 dB at 60, +4 at 50, +1 at 40), so keep 60 unless clipping matters more than sensitivity.
@@ -152,15 +157,38 @@ shows its time, frequency or device, and value. Theme follows the OS; the button
 there are at most `--max-rows` of them (default 800). A 7-minute recording gives 1 s bins and
 0.5 MB in ~6 s. The 2-hour recording gives 16 s bins and 1.4 MB in ~70 s.
 
-### `sss serve [--port 8765] [--host 127.0.0.1] [--window 600] [--bin 2]`
+### `sss serve [--port 8765] [--host 127.0.0.1] [--window 600] [--bin 2] [--replay FILE [--speed X]]`
 
-The same page, live: reads the boards like `monitor`, records unless `--no-record`, and serves the
-page on <http://127.0.0.1:8765/>. It takes the same start-up options as `monitor`: `--wifi-ch`,
-`--hop`/`--ahop` with `--channels`, `--cell-scan`, `--cell-gain`, `--cell-duty`. The page refreshes
-every 2 s and keeps the last `--window` seconds. Press a digit or letter **on the page** to mark an
-event: it goes into the recording just like monitor's marks. `--fake` shows synthetic boards. The
-page has no authentication, so give `--host 0.0.0.0` only on a network you trust. That is how a Pi
-inside the rotating head would serve it to a laptop over Ethernet.
+A live dashboard of every board. It reads the boards like `monitor`, records unless `--no-record`,
+serves <http://127.0.0.1:8765/> and opens it in the default browser (`--no-browser` to skip). It
+takes the same start-up options as `monitor`: `--wifi-ch`, `--hop`/`--ahop` with `--channels`,
+`--cell-scan`, `--cell-gain`, `--cell-duty`, `--cell-dwell`. The dashboard refreshes every second:
+
+- **Boards**: one tile per board: streaming / silent / check, lines/s with a 2-minute sparkline,
+  firmware, port, what it is sending per second, key counters, last command reply.
+- **Right now**: 2.4 GHz busy, busiest Wi-Fi channel, Bluetooth-like hopping (or why it is not
+  judged), scanned cellular uplinks, Wi-Fi transmitters well above their usual level, how many
+  devices were heard, active events. Each against its typical level (median of the last 10 min).
+- **Spectrum now**: busy share per MHz over the last 5 s against typical, for each stretch the S3
+  measures (buttons), and the eleven 2.4 GHz Wi-Fi channels as bars.
+- **Events** (`sss/live.py`), checked once a second: a 2.4 GHz channel surging in the S3's view
+  (with the Wi-Fi board's busiest transmitter on that channel, and a note when the whole band
+  rose), a Wi-Fi transmitter far above its usual level, Bluetooth-like hopping, an active cellular
+  band, a board going silent, dropping lines, restarting or answering ERR, and marks.
+- **Wi-Fi activity by channel**: from the Wi-Fi board, both bands side by side (5 GHz grouped by
+  UNII band): control and data frames per second it listened on each channel over the last 30 s,
+  stacked, with the channel's typical level, quiet and not-listened channels marked. Click a
+  channel to filter the transmitter table. The only 5 GHz view: the S3 can't tune there.
+- **Wi-Fi transmitters**: sortable, filterable by band (2.4 / 5 GHz), kind and channel; the history panel follows the most active one
+  until you click a row (click it again to go back to following).
+- **Waterfall** of the server's history window, and the **BLE devices** heard in the last minute.
+
+Press a digit or letter on the page, click a Mark button, or press it in the terminal to mark an
+event; it goes into the recording. `/history` is the older long page (full-window waterfalls,
+lanes, inventory). `--replay FILE` plays a recording through the dashboard instead of the boards,
+at its recorded pace or `--speed` times faster; marks in the recording show up as events. `--fake`
+shows synthetic boards. The page has no authentication, so give `--host 0.0.0.0` only on a network
+you trust. That is how a Pi inside the rotating head would serve it to a laptop over Ethernet.
 
 ### `sss raw <rx_id>`
 
@@ -186,8 +214,10 @@ after a crash. Decompress by hand with `zstd -dc file.sss.zst`.
 | `sss/activity.py` | `Activity`: per-transmitter rates per second of listening, ISM / n41 duty, baselines |
 | `sss/timeline.py` | `timeline()`: per-step rows of a recording (`sss timeline`) |
 | `sss/report.py` | `Binner`: time-binned spectrum / Wi-Fi / BLE / board data; `sss report` |
-| `sss/serve.py` | `LiveServer`, `send_startup`: `sss serve` |
-| `sss/web/page.html` | the report / live page (inline CSS + JS; data embedded or polled) |
+| `sss/serve.py` | `LiveServer`, `ReplayFeed`, `send_startup`: `sss serve` |
+| `sss/live.py` | `LiveState`: the dashboard's now.json (boards, spectrum now vs typical, transmitters) and event log |
+| `sss/web/dashboard.html` | the live dashboard (inline CSS + JS; polls now.json and data.json) |
+| `sss/web/page.html` | the report page, also served live at `/history` (inline CSS + JS; data embedded or polled) |
 | `sss/pipeline.py` | `Pipeline.feed(host_ns, rx_id, line)`: per-board state and emitter updates |
 | `sss/view.py` | rich renderables |
 | `sss/fake.py` | `FakeBoard`, `fake_session`: synthetic data for tests and `--fake` |

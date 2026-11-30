@@ -204,3 +204,9 @@ def test_bt_gap_ignores_seconds_when_a_wifi_channel_surges():
         t += 300 * MS
     sp = act.spectrum(t)
     assert sp.bt_gap_masked_s == 0 and sp.x_bt_gap > 4
+
+
+def test_probe_requests_are_not_clients_of_broadcast():
+    act = Activity(window_s=15)
+    act.feed("wifi", parse("W,1000,6,-60,-61,2,-95,Q,aa:bb:cc:00:11:22,ff:ff:ff:ff:ff:ff,0,0,b,0"), NS)
+    assert act.label("aa:bb:cc:00:11:22") == ("probing device", False)

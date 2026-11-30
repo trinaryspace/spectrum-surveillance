@@ -41,9 +41,10 @@ Steps:
 3. **Motor running at measurement speed.**
    `sss calibrate --setup "real: antenna, motor <rpm>"` (no `--apply`). Compare the floors with
    step 2: a rise means motor or slip-ring noise.
-4. **Two cell boards:** `sss calibrate` currently drives the first cell board it finds. Unplug one, or
-   (TODO) extend it to loop over `cell-lo` and `cell-hi`. They scan different bands and may want
-   different gains.
+4. **Two cell boards:** `sss calibrate` drives the analyzer (`cell-hi`); `--apply` then gives its gain
+   and duty margin to both boards. The wide scan includes the PCS uplink, so the gain suits the watcher
+   too, but (TODO) the watcher, `cell-lo`, may want its own gain: it only sees 1850-1915 MHz and none of
+   the 2.4 GHz routers that set the clipping limit.
 5. **Verify detection** with a labelled 6-minute recording, as in the bench experiment on 2026-11-27.
    Run `sss monitor` (or `sss serve`) and press keys at each change: idle 2 min, download, idle, BT
    speaker, idle, phone call. Then run `sss report <recording>` and check each activity stands out.

@@ -12,7 +12,7 @@ from rich.console import Console
 from rich.live import Live
 from rich.table import Table
 
-from .startup import send_startup
+from .startup import WATCH_DEFAULT, send_startup
 from .emitters import EmitterTable
 from .fake import FakeBoard
 from .pipeline import NS, Pipeline
@@ -307,6 +307,17 @@ def cmd_raw(args) -> int:
     return 0
 
 
+def _watch(value: str) -> str:
+    parts = value.split(":")
+    if value != "off" and not (2 <= len(parts) <= 3 and all(p.isdigit() for p in parts)):
+        raise argparse.ArgumentTypeError("--watch takes LO:HI[:STEP] in MHz, e.g. 1850:1915:40, or off")
+    return value
+
+
+WATCH_HELP = ("with two S3 boards, the band cell-lo watches continuously (ISM off; default 1850:1915:40, the "
+              "PCS uplink); 'off' leaves both S3s doing the same scan")
+
+
 def _cell_dwell(value: str) -> str:
     parts = value.split(":")
     if not (2 <= len(parts) <= 3 and all(p.isdigit() for p in parts)):
@@ -404,14 +415,16 @@ def build_parser() -> argparse.ArgumentParser:
     wg.add_argument("--wifi-ch", type=int, metavar="N", help="park the wifi board on channel N (sends CH,N)")
     sp.add_argument("--channels", default="ALL", help="ALL, 24, 5 or a list like 1:6:11 (with --hop)")
     sp.add_argument("--cell-scan", metavar="LO:HI[:STEP]",
-                    help="send SCAN,<LO>,<HI>[,<STEP>] (MHz) to cell boards at start, e.g. 1920:2700:40")
+                    help="send SCAN,<LO>,<HI>[,<STEP>] (MHz) to the analyzer S3 (cell-hi) at start, "
+                         "e.g. 1920:2700:40")
     sp.add_argument("--cell-gain", type=_cell_gain, metavar="N|auto",
                     help="send GAIN,<N> or GAIN,auto to cell boards at start")
     sp.add_argument("--cell-duty", type=_cell_duty, metavar="DBFS|auto",
                     help="send DUTY,<dBFS> or DUTY,auto to cell boards at start, e.g. -42")
     sp.add_argument("--cell-dwell", type=_cell_dwell, metavar="F:BW[:S]",
-                    help="send DWELL,<F>,<BW>[,<S>] (MHz, s) to cell boards at start: capture one "
-                         "uplink channel back to back (P records, see sss dwell)")
+                    help="send DWELL,<F>,<BW>[,<S>] (MHz, s) at start, to the watcher if there is one, else to "
+                         "the cell board: capture one uplink channel back to back (P records, see sss dwell)")
+    sp.add_argument("--watch", type=_watch, default=WATCH_DEFAULT, metavar="LO:HI[:STEP]|off", help=WATCH_HELP)
     sp.add_argument("--cal", help="calibration file to apply at start (default: <repo>/calibration/current.json)")
     sp.add_argument("--no-cal", action="store_true", help="don't send the saved calibration at start")
     sp.add_argument("--no-auto", action="store_true",

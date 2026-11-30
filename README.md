@@ -4,6 +4,9 @@ A rotating directional receiver that finds the direction and strength of Wi-Fi, 
 signals. Four ESP32 receivers share one 0.8–6 GHz log-periodic antenna through an LNA and a 1:4 Wilkinson
 divider. A Raspberry Pi 4B tags every measurement with the antenna bearing and builds an emitter table.
 
+**Setting it up or using it?** Start with the [user guide](docs/user-guide.md): building and flashing
+the boards, running `sss`, and the settings you can change.
+
 ## Layout
 
 | Path | Contents |

@@ -1,9 +1,14 @@
-"""`sss serve`: the report page, live. Reads the boards like `sss monitor`, keeps a rolling window
-of binned data (sss.report.Binner) and serves it to a browser.
+"""`sss serve`: a live dashboard of every board in the browser. Reads the boards like `sss monitor`,
+keeps a rolling window of binned data (sss.report.Binner) and the live state with its event log
+(sss.live.LiveState), and serves them.
 
-    GET  /           the page (polls data.json every 2 s)
-    GET  /data.json  the current window
+    GET  /           the dashboard (web/dashboard.html: polls now.json every second, data.json less often)
+    GET  /history    the report page, live (polls data.json every 2 s)
+    GET  /now.json   boards, spectrum now vs typical, active transmitters, events (sss.live)
+    GET  /data.json  the binned window (waterfalls, lanes, inventory)
     POST /mark       {"key": "1"} -> a mark in the recording and on the page
+
+`--replay FILE` plays a recording through the same server instead of reading boards (`--speed`).
 
 Binds to 127.0.0.1 unless --host says otherwise: the page has no authentication.
 """
@@ -15,9 +20,13 @@ import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
+from pathlib import Path
+
+from .live import LiveState
+from .ports import BoardInfo
 from .startup import send_startup  # noqa: F401  (re-exported for callers)
-from .record import META, Recorder
-from .report import Binner, page_html
+from .record import META, Recorder, read_recording
+from .report import WEB_DIR, Binner, page_html
 
 
 class _ExclusiveServer(ThreadingHTTPServer):
@@ -32,21 +41,95 @@ class _ExclusiveServer(ThreadingHTTPServer):
         super().server_bind()
 
 
+class ReplayFeed:
+    """Plays a recording into the server's queue at `speed` x real time, keeping the recorded host
+    times (so rates and baselines are as recorded). `sources()` gives one stand-in per board; the
+    first one's thread does the reading."""
+
+    def __init__(self, path: str, speed: float = 1.0):
+        self.path = str(path)
+        self.speed = max(0.1, float(speed))
+        self.t0: int | None = None
+        self.infos: dict[str, BoardInfo] = {}
+        for host_ns, rx, line in read_recording(self.path, include_meta=True):
+            if self.t0 is None:
+                self.t0 = host_ns
+            if rx == META and line.startswith("board "):
+                kv = dict(p.split("=", 1) for p in line.split()[1:] if "=" in p)
+                if kv.get("rx_id"):
+                    self.infos[kv["rx_id"]] = BoardInfo(kv["rx_id"], kv.get("port", "replay"), kv.get("serial"),
+                                                        kv.get("fw", "?"), kv.get("mac", "?"))
+            elif rx != META and rx not in self.infos:
+                self.infos[rx] = BoardInfo(rx, "replay", None, "?", "?")
+            if host_ns - self.t0 > 30 * 1_000_000_000:
+                break
+        self.real0: int | None = None
+        self.done = False
+
+    def now(self) -> int:
+        if self.real0 is None or self.t0 is None:
+            return self.t0 or 0
+        return self.t0 + int((time.monotonic_ns() - self.real0) * self.speed)
+
+    def run(self, q: queue.Queue, stop: threading.Event) -> None:
+        self.real0 = time.monotonic_ns()
+        for host_ns, rx, line in read_recording(self.path, include_meta=True):
+            while not stop.is_set():
+                wait_ns = host_ns - self.now()
+                if wait_ns <= 0:
+                    break
+                time.sleep(min(0.05, wait_ns / 1e9 / self.speed))
+            if stop.is_set():
+                return
+            q.put((host_ns, rx, line))
+        self.done = True
+
+    def sources(self) -> dict:
+        out = {}
+        for i, (rx, info) in enumerate(self.infos.items()):
+            out[rx] = _ReplaySource(rx, info, self if i == 0 else None)
+        return out
+
+
+class _ReplaySource:
+    def __init__(self, rx_id: str, info: BoardInfo, feed: ReplayFeed | None):
+        self.rx_id, self.info, self.feed = rx_id, info, feed
+        self.drops, self.error, self.taps = 0, None, []
+
+    def run(self, q, stop) -> None:
+        if self.feed is not None:
+            self.feed.run(q, stop)
+
+    def send(self, *args) -> None:       # a recording can't be commanded
+        pass
+
+    def close(self) -> None:
+        pass
+
+
 class LiveServer:
-    """Boards -> recorder + rolling Binner; an HTTP server in a thread. start() / run_until() / stop()."""
+    """Boards -> recorder + rolling Binner + LiveState; an HTTP server in a thread.
+    start() / pump() / stop(). `clock` defaults to time.monotonic_ns (a replay passes its own, and its
+    recording's start line sets the wall-clock offset)."""
 
     def __init__(self, sources: dict, recorder: Recorder | None, host: str = "127.0.0.1", port: int = 8765,
-                 window_s: float = 600.0, bin_s: float = 2.0):
+                 window_s: float = 600.0, bin_s: float = 2.0, clock=None, name: str | None = None):
         self.sources = sources
         self.recorder = recorder
+        self.clock = clock or time.monotonic_ns
+        self.replay = clock is not None
         self.lock = threading.Lock()
         self.binner = Binner(bin_s=bin_s, window_s=window_s)
-        self.binner.name = recorder.path.name if recorder else "not recording"
-        self.binner.wall_off = time.time_ns() - time.monotonic_ns()
+        self.binner.name = name or (recorder.path.name if recorder else "not recording")
+        self.binner.wall_off = None if self.replay else time.time_ns() - time.monotonic_ns()
+        self.live = LiveState()
         for rx_id, s in sources.items():
             i = s.info
+            self.live.board_info(rx_id, port=i.device, serial=i.serial_number or "", fw=i.fw_version)
+            if self.replay:
+                continue                # the recording's own board lines arrive with it
             line = f"board rx_id={rx_id} port={i.device} serial={i.serial_number} fw={i.fw_version} mac={i.mac}"
-            self.binner.feed(time.monotonic_ns(), META, line)
+            self.binner.feed(self.clock(), META, line)
             if recorder:
                 recorder.meta(line)
         self.q: queue.Queue = queue.Queue(maxsize=200_000)
@@ -65,20 +148,31 @@ class LiveServer:
     def note_sent(self, sent: list[str]) -> None:
         with self.lock:
             for s in sent:
-                self.binner.feed(time.monotonic_ns(), META, f"sent {s}")
+                self.binner.feed(self.clock(), META, f"sent {s}")
 
     def mark(self, key: str) -> str:
-        stamp = time.strftime("%H:%M:%S")
-        now = time.monotonic_ns()
+        now = self.clock()
+        off = self.binner.wall_off
+        stamp = (time.strftime("%H:%M:%S", time.localtime((now + off) / 1e9)) if off is not None
+                 else time.strftime("%H:%M:%S"))
         with self.lock:
             if self.recorder:
                 self.recorder.meta(f"mark {key} {stamp}")
             self.binner.mark(now, key, stamp)
+            self.live.mark(now, key, stamp)
         return stamp
 
     def snapshot(self) -> dict:
         with self.lock:
             return self.binner.to_dict()
+
+    def now_snapshot(self) -> dict:
+        with self.lock:
+            d = self.live.snapshot(self.clock(), self.binner.wall_off)
+            d["recording"] = self.binner.name
+            d["replay"] = self.replay
+            d["sent"] = list(self.binner.sent)
+            return d
 
     def _handler(self):
         srv = self
@@ -97,11 +191,17 @@ class LiveServer:
 
             def do_GET(self):
                 path = self.path.split("?", 1)[0]
-                if path in ("/", "/index.html"):
+                if path in ("/", "/index.html", "/dashboard"):
+                    body = (WEB_DIR / "dashboard.html").read_bytes()
+                    self._send(200, body, "text/html; charset=utf-8")
+                elif path == "/history":
                     body = page_html(None, "live", "Live spectrum").encode("utf-8")
                     self._send(200, body, "text/html; charset=utf-8")
                 elif path == "/data.json":
                     body = json.dumps(srv.snapshot(), separators=(",", ":"), allow_nan=False).encode("utf-8")
+                    self._send(200, body, "application/json")
+                elif path == "/now.json":
+                    body = json.dumps(srv.now_snapshot(), separators=(",", ":"), allow_nan=False).encode("utf-8")
                     self._send(200, body, "application/json")
                 else:
                     self._send(404, b"not found", "text/plain")
@@ -147,11 +247,20 @@ class LiveServer:
                     break
             with self.lock:
                 for h, rx, ln in batch:
+                    if rx == META:              # only a replay sends metadata through the queue
+                        self.binner.feed(h, rx, ln)
+                        if ln.startswith("mark "):
+                            parts = ln.split()
+                            self.live.mark(h, parts[1] if len(parts) > 1 else "?", parts[2] if len(parts) > 2 else "")
+                        continue
                     if self.recorder:
                         self.recorder.write(h, rx, ln)
                     self.binner.feed(h, rx, ln)
+                    self.live.feed(h, rx, ln)
         if self.recorder:
             self.recorder.maybe_flush()
+        with self.lock:
+            self.live.tick(self.clock())
 
     def stop(self) -> None:
         self.stop_ev.set()
@@ -168,14 +277,26 @@ def cmd_serve(args) -> int:
     if not _CHANNELS_RE.match(args.channels):
         console.print("[red]--channels must be ALL, 24, 5 or a list like 1:6:11[/]")
         return 2
-    sources = _open_sources(args)
+    feed = None
+    if args.replay:
+        if not Path(args.replay).is_file():
+            console.print(f"[red]no such recording: {args.replay}[/]")
+            return 1
+        feed = ReplayFeed(args.replay, args.speed)
+        sources = feed.sources()
+    else:
+        sources = _open_sources(args)
     if not sources:
-        console.print("[red]no boards found[/]")
+        console.print("[red]no boards found[/]" if not feed else "[red]the recording has no board lines[/]")
         return 1
     record = args.record if args.record is not None else not args.fake
-    recorder = Recorder(data_dir=args.data) if record else None
+    recorder = Recorder(data_dir=args.data) if record and not feed else None
     try:
-        srv = LiveServer(sources, recorder, host=args.host, port=args.port, window_s=args.window, bin_s=args.bin)
+        if feed:
+            srv = LiveServer(sources, None, host=args.host, port=args.port, window_s=args.window, bin_s=args.bin,
+                             clock=feed.now, name="replay of " + Path(args.replay).name)
+        else:
+            srv = LiveServer(sources, recorder, host=args.host, port=args.port, window_s=args.window, bin_s=args.bin)
     except OSError as e:
         for s in sources.values():
             s.close()
@@ -186,9 +307,12 @@ def cmd_serve(args) -> int:
                       "Close it, or pick another --port.[/]")
         return 1
     srv.start()
-    srv.note_sent(send_startup(args, sources, recorder, warn=lambda m: console.print(f"[yellow]{m}[/]")))
-    console.print(f"serving {srv.url}  ({'recording to ' + str(recorder.path) if recorder else 'not recording'})"
-                  "   Ctrl-C to quit")
+    if feed:
+        console.print(f"replaying {args.replay} at {feed.speed:g}x   serving {srv.url}   Ctrl-C to quit")
+    else:
+        srv.note_sent(send_startup(args, sources, recorder, warn=lambda m: console.print(f"[yellow]{m}[/]")))
+        console.print(f"serving {srv.url}  ({'recording to ' + str(recorder.path) if recorder else 'not recording'})"
+                      "   Ctrl-C to quit")
     console.print("press 0-9 or a-z here or on the page to mark an event")
     if args.browser and not args.duration:
         import webbrowser
@@ -210,8 +334,9 @@ def cmd_serve(args) -> int:
 
 
 def add_serve_parser(sub, probing) -> None:
-    from .cli import _cell_duty, _cell_gain
-    sp = sub.add_parser("serve", help="live browser view of all boards (the report page, updating)")
+    from .cli import WATCH_HELP, _cell_duty, _cell_dwell, _cell_gain, _watch
+    from .startup import WATCH_DEFAULT
+    sp = sub.add_parser("serve", help="live dashboard of all boards in the browser (or --replay a recording)")
     probing(sp)
     sp.add_argument("--host", default="127.0.0.1", help="address to listen on (default 127.0.0.1)")
     sp.add_argument("--port", type=int, default=8765, help="HTTP port (default 8765; 0 = any free port)")
@@ -225,10 +350,13 @@ def add_serve_parser(sub, probing) -> None:
     wg.add_argument("--ahop", metavar="MIN:MAX", help="send AHOP,<MIN>,<MAX>,<channels> to the wifi board at start")
     wg.add_argument("--wifi-ch", type=int, metavar="N", help="park the wifi board on channel N (sends CH,N)")
     sp.add_argument("--channels", default="ALL", help="ALL, 24, 5 or a list like 1:6:11 (with --hop/--ahop)")
-    sp.add_argument("--cell-scan", metavar="LO:HI[:STEP]", help="send SCAN,<LO>,<HI>[,<STEP>] to cell boards at start")
+    sp.add_argument("--cell-scan", metavar="LO:HI[:STEP]",
+                    help="send SCAN,<LO>,<HI>[,<STEP>] to the analyzer S3 (cell-hi) at start")
     sp.add_argument("--cell-gain", type=_cell_gain, metavar="N|auto", help="send GAIN to cell boards at start")
     sp.add_argument("--cell-duty", type=_cell_duty, metavar="DBFS|auto", help="send DUTY to cell boards at start")
-    sp.add_argument("--cell-dwell", metavar="F:BW[:S]", help="send DWELL,<F>,<BW>[,<S>] to cell boards at start")
+    sp.add_argument("--cell-dwell", type=_cell_dwell, metavar="F:BW[:S]",
+                    help="send DWELL,<F>,<BW>[,<S>] at start, to the watcher if there is one")
+    sp.add_argument("--watch", type=_watch, default=WATCH_DEFAULT, metavar="LO:HI[:STEP]|off", help=WATCH_HELP)
     sp.add_argument("--cal", help="calibration file to apply at start (default: <repo>/calibration/current.json)")
     sp.add_argument("--no-cal", action="store_true", help="don't send the saved calibration at start")
     sp.add_argument("--no-auto", action="store_true",
@@ -237,4 +365,6 @@ def add_serve_parser(sub, probing) -> None:
     sp.add_argument("--no-browser", dest="browser", action="store_false",
                     help="don't open the page in the default browser at start")
     sp.add_argument("--fake", action="store_true", help="synthetic boards, for trying the page")
+    sp.add_argument("--replay", metavar="FILE", help="play a recording through the dashboard instead of the boards")
+    sp.add_argument("--speed", type=float, default=1.0, help="replay speed, x real time (default 1)")
     sp.set_defaults(fn=cmd_serve)

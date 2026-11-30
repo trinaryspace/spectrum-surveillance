@@ -1,0 +1,926 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Spectrum Surveillance · live</title>
+<style>
+.viz-root {
+  color-scheme: light;
+  --page: #f9f9f7;
+  --surface-1: #fcfcfb;
+  --surface-2: #f3f2ee;
+  --text-primary: #0b0b0b;
+  --text-secondary: #52514e;
+  --text-muted: #898781;
+  --grid: #e1e0d9;
+  --axis: #c3c2b7;
+  --border: rgba(11,11,11,0.10);
+  --series-1: #2a78d6;
+  --series-2: #eb6834;
+  --series-1-wash: rgba(42,120,214,0.16);
+  --sel: rgba(42,120,214,0.10);
+  --nodata-a: #f3f2ee;
+  --nodata-b: #e9e8e2;
+  --good: #0ca30c;
+  --warning: #fab219;
+  --serious: #ec835a;
+  --critical: #d03b3b;
+}
+@media (prefers-color-scheme: dark) {
+  :root:where(:not([data-theme="light"])) .viz-root {
+    color-scheme: dark;
+    --page: #0d0d0d;
+    --surface-1: #1a1a19;
+    --surface-2: #222220;
+    --text-primary: #f0efec;
+    --text-secondary: #c3c2b7;
+    --text-muted: #898781;
+    --grid: #2c2c2a;
+    --axis: #383835;
+    --border: rgba(255,255,255,0.10);
+    --series-1: #3987e5;
+    --series-2: #d95926;
+    --series-1-wash: rgba(57,135,229,0.22);
+    --sel: rgba(57,135,229,0.16);
+    --nodata-a: #1f1f1e;
+    --nodata-b: #262624;
+  }
+}
+:root[data-theme="dark"] .viz-root {
+  color-scheme: dark;
+  --page: #0d0d0d;
+  --surface-1: #1a1a19;
+  --surface-2: #222220;
+  --text-primary: #f0efec;
+  --text-secondary: #c3c2b7;
+  --text-muted: #898781;
+  --grid: #2c2c2a;
+  --axis: #383835;
+  --border: rgba(255,255,255,0.10);
+  --series-1: #3987e5;
+  --series-2: #d95926;
+  --series-1-wash: rgba(57,135,229,0.22);
+  --sel: rgba(57,135,229,0.16);
+  --nodata-a: #1f1f1e;
+  --nodata-b: #262624;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; }
+body.viz-root { background: var(--page); color: var(--text-primary);
+  font: 14px/1.4 system-ui, -apple-system, "Segoe UI", sans-serif; }
+main { max-width: 1680px; margin: 0 auto; padding: 0 20px 48px; }
+.num { font-variant-numeric: tabular-nums; }
+.muted { color: var(--text-muted); }
+.sub { color: var(--text-secondary); font-size: 13px; }
+h2 { font-size: 15px; font-weight: 600; margin: 0; }
+
+/* top bar */
+.topbar { position: sticky; top: 0; z-index: 10; background: var(--page); border-bottom: 1px solid var(--border);
+  display: flex; flex-wrap: wrap; align-items: center; gap: 10px 20px; padding: 10px 0; }
+.brand h1 { font-size: 18px; font-weight: 650; margin: 0; }
+.brand .sub { font-size: 12px; }
+.pill { display: inline-flex; align-items: center; gap: 6px; font-size: 12px; color: var(--text-secondary);
+  border: 1px solid var(--border); border-radius: 999px; padding: 2px 10px; background: var(--surface-1); }
+.dot { width: 8px; height: 8px; border-radius: 50%; display: inline-block; flex: none; }
+.dot.good { background: var(--good); } .dot.critical { background: var(--critical); }
+.dot.warning { background: var(--warning); } .dot.idle { background: var(--text-muted); }
+.spacer { flex: 1; }
+.ctl { display: inline-flex; align-items: center; gap: 6px; }
+.ctl-label { font-size: 12px; color: var(--text-muted); }
+.seg { display: inline-flex; border: 1px solid var(--border); border-radius: 6px; overflow: hidden; }
+.seg button, .btn { font: inherit; font-size: 13px; border: 0; background: var(--surface-1); color: var(--text-secondary);
+  padding: 4px 10px; cursor: pointer; }
+.seg button + button { border-left: 1px solid var(--border); }
+.seg button[aria-pressed="true"] { background: var(--surface-2); color: var(--text-primary); font-weight: 600; }
+.btn { border: 1px solid var(--border); border-radius: 6px; }
+.btn:hover, .seg button:hover { color: var(--text-primary); }
+.btn[aria-pressed="true"] { background: var(--surface-2); color: var(--text-primary); font-weight: 600; }
+a.btn { text-decoration: none; display: inline-block; }
+.markbtns .btn { padding: 4px 8px; min-width: 28px; }
+:focus-visible { outline: 2px solid var(--series-1); outline-offset: 1px; }
+
+/* sections */
+.section-title { display: flex; align-items: baseline; gap: 10px; margin: 18px 0 8px; }
+.section-title .sub { font-size: 12px; }
+.card { background: var(--surface-1); border: 1px solid var(--border); border-radius: 8px; padding: 14px 16px; min-width: 0; }
+.card-head { display: flex; align-items: center; justify-content: space-between; gap: 10px 16px; flex-wrap: wrap; margin-bottom: 10px; }
+.cols { display: grid; gap: 14px; grid-template-columns: minmax(0, 1.55fr) minmax(0, 1fr); margin-top: 14px; }
+@media (max-width: 1100px) { .cols { grid-template-columns: minmax(0, 1fr); } }
+
+/* board tiles */
+.tiles { display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(250px, 1fr)); }
+.tile { background: var(--surface-1); border: 1px solid var(--border); border-radius: 8px; padding: 12px 14px; min-width: 0; }
+.tile-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.tile .rx { font-weight: 650; font-size: 15px; }
+.badge { display: inline-flex; align-items: center; gap: 5px; font-size: 12px; font-weight: 600; color: var(--text-secondary); }
+.tile .role { font-size: 12px; color: var(--text-muted); margin-top: 1px; }
+.tile .hero { display: flex; align-items: flex-end; justify-content: space-between; gap: 10px; margin: 8px 0 6px; }
+.tile .hero .v { font-size: 26px; font-weight: 650; line-height: 1; }
+.tile .hero .u { font-size: 12px; color: var(--text-muted); margin-left: 4px; }
+.tile svg.spark { width: 120px; height: 30px; flex: none; }
+.kv { display: grid; grid-template-columns: auto minmax(0, 1fr); gap: 2px 10px; font-size: 12px; }
+.kv dt { color: var(--text-muted); } .kv dd { margin: 0; color: var(--text-secondary); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.kv dd.err { color: var(--critical); }
+
+/* KPI tiles */
+.kpis { display: grid; gap: 12px; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); margin-top: 14px; }
+.kpi { background: var(--surface-1); border: 1px solid var(--border); border-radius: 8px; padding: 10px 14px; min-width: 0; }
+.kpi .k { font-size: 12px; color: var(--text-secondary); }
+.kpi .v { font-size: 24px; font-weight: 650; margin-top: 2px; line-height: 1.15; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.kpi .s { font-size: 12px; color: var(--text-muted); margin-top: 2px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.kpi.hot { border-color: var(--series-1); box-shadow: inset 3px 0 0 var(--series-1); }
+
+/* charts */
+svg text { fill: var(--text-muted); font-size: 11px; font-family: inherit; }
+svg .grid { stroke: var(--grid); stroke-width: 1; }
+svg .axis { stroke: var(--axis); stroke-width: 1; }
+svg .s1 { stroke: var(--series-1); stroke-width: 2; fill: none; stroke-linejoin: round; stroke-linecap: round; }
+svg .s2 { stroke: var(--series-2); stroke-width: 2; fill: none; stroke-linejoin: round; stroke-linecap: round; }
+svg .area1 { fill: var(--series-1-wash); stroke: none; }
+svg .typ { stroke: var(--text-secondary); stroke-width: 1.5; stroke-dasharray: 4 3; fill: none; }
+svg .xh { stroke: var(--text-secondary); stroke-width: 1; }
+svg .bar { fill: var(--series-1); }
+svg .bar.dim { opacity: .55; }
+svg .tick-typ { stroke: var(--text-primary); stroke-width: 2; }
+svg .lbl { fill: var(--text-secondary); font-size: 11px; }
+svg .lbl-strong { fill: var(--text-primary); font-size: 11px; font-weight: 600; }
+svg .hit { fill: transparent; }
+.legend { display: flex; flex-wrap: wrap; gap: 4px 16px; font-size: 12px; color: var(--text-secondary); align-items: center; }
+.legend .sw { display: inline-block; width: 18px; height: 0; border-top: 2px solid var(--series-1); vertical-align: middle; margin-right: 6px; }
+.legend .sw.s2 { border-top-color: var(--series-2); }
+.legend .sw.typ { border-top: 2px dashed var(--text-secondary); }
+.legend .grad { width: 120px; height: 10px; border-radius: 2px; border: 1px solid var(--border); vertical-align: middle; }
+.chart { position: relative; width: 100%; }
+.chart svg { display: block; width: 100%; }
+.note { font-size: 12px; color: var(--text-muted); }
+.empty { color: var(--text-muted); padding: 18px 0; text-align: center; font-size: 13px; }
+
+/* events */
+.events { list-style: none; margin: 0; padding: 0; max-height: 520px; overflow: auto; }
+.ev { display: grid; grid-template-columns: 78px minmax(0, 1fr); gap: 2px 10px; padding: 8px 6px; border-bottom: 1px solid var(--grid); }
+.ev .when { font-size: 12px; color: var(--text-muted); }
+.ev .when b { display: block; color: var(--text-secondary); font-weight: 600; }
+.ev .t { font-weight: 600; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.ev .d { grid-column: 2; font-size: 12px; color: var(--text-secondary); }
+.ev.active { background: var(--sel); }
+.tag { font-size: 11px; font-weight: 600; color: var(--text-secondary); border: 1px solid var(--border); border-radius: 4px; padding: 0 5px; background: var(--surface-2); }
+.live-tag { font-size: 11px; font-weight: 600; color: var(--series-1); }
+.sev { font-size: 12px; font-weight: 700; }
+.sev.warning { color: var(--text-primary); } .sev.warning::before { content: "▲ "; color: var(--warning); }
+.sev.critical { color: var(--text-primary); } .sev.critical::before { content: "✕ "; color: var(--critical); }
+
+/* tables */
+.tbl-tools { display: flex; flex-wrap: wrap; gap: 8px 12px; align-items: center; }
+input.search { font: inherit; font-size: 13px; padding: 4px 8px; border: 1px solid var(--border); border-radius: 6px;
+  background: var(--surface-1); color: var(--text-primary); width: 200px; }
+.tablebox { max-height: 460px; overflow: auto; border: 1px solid var(--border); border-radius: 6px; }
+table { border-collapse: collapse; width: 100%; font-size: 13px; }
+th, td { text-align: left; padding: 4px 8px; border-bottom: 1px solid var(--grid); white-space: nowrap; }
+th { color: var(--text-secondary); font-weight: 600; cursor: pointer; user-select: none; position: sticky; top: 0; background: var(--surface-1); z-index: 1; }
+th[aria-sort="ascending"]::after { content: " ▲"; font-size: 9px; }
+th[aria-sort="descending"]::after { content: " ▼"; font-size: 9px; }
+td.n, th.n { text-align: right; font-variant-numeric: tabular-nums; }
+td.name { max-width: 240px; overflow: hidden; text-overflow: ellipsis; }
+td.addr { color: var(--text-muted); font-variant-numeric: tabular-nums; }
+tbody tr { cursor: pointer; }
+tbody tr:hover { background: var(--surface-2); }
+tbody tr[aria-selected="true"] { background: var(--sel); }
+.xchip { font-weight: 700; color: var(--text-primary); }
+.xchip.hot::before { content: "▲ "; color: var(--series-1); font-size: 10px; }
+
+/* waterfall */
+.wf-row { display: grid; grid-template-columns: 150px minmax(0, 1fr); gap: 0 10px; margin: 6px 0; }
+.wf-g { position: relative; font-size: 12px; color: var(--text-secondary); }
+.wf-g .t { font-weight: 600; color: var(--text-primary); }
+.wf-g .tk { position: absolute; right: 0; transform: translateY(-50%); font-size: 11px; color: var(--text-muted); font-variant-numeric: tabular-nums; }
+.wf-p { position: relative; border: 1px solid var(--border);
+  background: repeating-linear-gradient(45deg, var(--nodata-a) 0 4px, var(--nodata-b) 4px 8px); }
+.wf-p canvas { position: absolute; inset: 0; width: 100%; height: 100%; image-rendering: pixelated; }
+.wf-p .ml { position: absolute; top: 0; bottom: 0; border-left: 1px dashed var(--text-primary); opacity: .6; pointer-events: none; }
+.taxis { position: relative; height: 18px; margin-left: 160px; }
+.taxis span { position: absolute; transform: translateX(-50%); font-size: 11px; color: var(--text-muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+.tip { position: fixed; z-index: 30; pointer-events: none; background: var(--surface-1); color: var(--text-primary);
+  border: 1px solid var(--border); border-radius: 6px; padding: 6px 9px; font-size: 12px; box-shadow: 0 4px 14px rgba(0,0,0,.18);
+  display: none; max-width: 380px; }
+.tip .v { font-size: 14px; font-weight: 700; }
+.tip .s { color: var(--text-secondary); }
+.tip .t { color: var(--text-muted); font-variant-numeric: tabular-nums; }
+.toast { position: fixed; bottom: 18px; left: 50%; transform: translateX(-50%); background: var(--text-primary);
+  color: var(--surface-1); padding: 6px 14px; border-radius: 6px; font-size: 13px; display: none; z-index: 40; }
+.wch-grid { display: grid; gap: 18px; grid-template-columns: minmax(0, 1fr) minmax(0, 2.2fr); }
+@media (max-width: 1100px) { .wch-grid { grid-template-columns: minmax(0, 1fr); } }
+.wch-title { font-size: 12px; font-weight: 600; color: var(--text-secondary); margin-bottom: 2px; }
+.nl-sw { display: inline-block; width: 14px; height: 10px; vertical-align: middle; margin-right: 6px; border: 1px solid var(--axis);
+  background: repeating-linear-gradient(45deg, var(--nodata-a) 0 3px, var(--nodata-b) 3px 6px); }
+svg .seg1 { fill: var(--series-1); }
+svg .seg2 { fill: var(--series-2); }
+svg .nl { fill: url(#nl-hatch); stroke: var(--axis); stroke-width: 1; }
+svg .quiet { stroke: var(--text-muted); stroke-width: 3; }
+svg .hatch-a { fill: var(--nodata-a); } svg .hatch-b { stroke: var(--axis); stroke-width: 2; }
+svg .selcol { fill: var(--sel); }
+details summary { cursor: pointer; font-size: 12px; color: var(--text-secondary); margin-top: 8px; }
+</style>
+</head>
+<body class="viz-root">
+<main>
+  <header class="topbar">
+    <div class="brand">
+      <h1>Spectrum Surveillance</h1>
+      <div class="sub" id="sub">connecting…</div>
+    </div>
+    <span class="pill" id="conn" role="status"><span class="dot idle"></span><span>connecting</span></span>
+    <span class="spacer"></span>
+    <span class="ctl"><span class="ctl-label">Mark</span><span class="markbtns" id="markbtns"></span></span>
+    <button class="btn" id="pause" aria-pressed="false" title="Freeze the view (data keeps arriving)">Pause</button>
+    <span class="ctl"><span class="ctl-label">Theme</span><span class="seg" id="seg-theme">
+      <button data-v="auto" aria-pressed="true">Auto</button><button data-v="light">Light</button><button data-v="dark">Dark</button>
+    </span></span>
+    <a class="btn" href="history" title="Full-window waterfalls, lanes and inventory">History view</a>
+  </header>
+
+  <div class="section-title"><h2>Boards</h2><span class="sub" id="boards-sub"></span></div>
+  <div class="tiles" id="boards"></div>
+
+  <div class="kpis" id="kpis"></div>
+
+  <div class="cols">
+    <section class="card" id="spec-card">
+      <div class="card-head">
+        <div><h2 id="spec-title">Spectrum now</h2><div class="sub" id="spec-sub"></div></div>
+        <span class="seg" id="seg-span"></span>
+      </div>
+      <div class="legend" id="spec-legend">
+        <span><span class="sw"></span>Busy now (last 5 s)</span>
+        <span><span class="sw typ"></span>Typical (median, last 10 min)</span>
+      </div>
+      <div class="chart" id="spec-chart"></div>
+      <div id="chan-wrap">
+        <div class="card-head" style="margin:14px 0 2px"><div><h2>Wi-Fi channels, 2.4 GHz</h2>
+          <div class="sub">Busy share of each 20 MHz channel seen by the S3. Bar: now · black tick: typical.</div></div></div>
+        <div class="chart" id="chan-chart"></div>
+      </div>
+      <details id="spec-table-box"><summary>Show as a table</summary><div class="tablebox" id="spec-table"></div></details>
+    </section>
+    <section class="card">
+      <div class="card-head">
+        <div><h2>Events</h2><div class="sub">Detected from the boards once a second. Active ones are shaded.</div></div>
+        <span class="seg" id="seg-ev">
+          <button data-v="all" aria-pressed="true">All</button><button data-v="activity">Activity</button><button data-v="board">Boards</button><button data-v="mark">Marks</button>
+        </span>
+      </div>
+      <ul class="events" id="events"></ul>
+    </section>
+  </div>
+
+  <section class="card" style="margin-top:14px" id="wch-card">
+    <div class="card-head">
+      <div><h2>Wi-Fi activity by channel</h2>
+        <div class="sub" id="wch-sub">What the Wi-Fi board heard on each channel, per second it listened there, over the last 30 s. Covers 5 GHz, which the S3 can't see. Click a channel to filter the transmitter table.</div></div>
+      <div class="legend">
+        <span><span class="sw"></span>Control frames/s</span>
+        <span><span class="sw s2"></span>Data frames/s</span>
+        <span><span class="sw" style="border-top-color:var(--text-primary)"></span>Typical (median, last 10 min)</span>
+        <span><span class="sw" style="border-top:3px solid var(--text-muted)"></span>Listened, quiet</span>
+        <span><span class="nl-sw"></span>Not listened</span>
+      </div>
+    </div>
+    <div class="wch-grid">
+      <div><div class="wch-title">2.4 GHz</div><div class="chart" id="wch-24"></div></div>
+      <div><div class="wch-title">5 GHz</div><div class="chart" id="wch-5"></div></div>
+    </div>
+    <div class="note" id="wch-note"></div>
+  </section>
+
+  <div class="cols">
+    <section class="card">
+      <div class="card-head">
+        <div><h2>Wi-Fi transmitters, last 5 s</h2><div class="sub" id="wifi-sub">Rates per second the Wi-Fi board listened on the transmitter's channel. Click a row for its history.</div></div>
+        <div class="tbl-tools">
+          <span class="seg" id="seg-wband"><button data-v="all" aria-pressed="true">Both bands</button><button data-v="2.4">2.4 GHz</button><button data-v="5">5 GHz</button></span>
+          <span class="seg" id="seg-wkind"><button data-v="all" aria-pressed="true">All</button><button data-v="ap">Access points</button><button data-v="client">Clients</button></span>
+          <button class="btn" id="wch-chip" hidden title="Show every channel again"></button>
+          <input class="search" id="wifi-q" type="search" placeholder="Filter name or address" aria-label="Filter Wi-Fi transmitters">
+        </div>
+      </div>
+      <div class="tablebox" id="wifi-table"></div>
+    </section>
+    <section class="card" id="detail">
+      <div class="card-head"><div><h2 id="det-title">Transmitter history</h2><div class="sub" id="det-sub">Select a transmitter in the table.</div></div></div>
+      <div class="legend" id="det-legend" hidden>
+        <span><span class="sw"></span>Control frames/s</span>
+        <span><span class="sw s2"></span>Data frames/s</span>
+      </div>
+      <div class="chart" id="det-chart"></div>
+      <div class="card-head" style="margin:10px 0 0" id="det-rssi-head" hidden><div><h2>Signal strength, dBm</h2></div></div>
+      <div class="chart" id="det-rssi"></div>
+      <div class="note" id="det-note"></div>
+    </section>
+  </div>
+
+  <section class="card" style="margin-top:14px">
+    <div class="card-head">
+      <div><h2>Waterfall</h2><div class="sub" id="wf-sub">Busy share per MHz over the server's history window. Time runs left to right, frequency upward. Dashed lines: marks.</div></div>
+      <div class="legend"><span>Busy</span><span class="num">0</span><canvas class="grad" id="wf-grad" width="120" height="1"></canvas><span class="num">100 %</span><span class="muted">√ scale</span></div>
+    </div>
+    <div id="waterfall"></div>
+  </section>
+
+  <section class="card" style="margin-top:14px">
+    <div class="card-head">
+      <div><h2>BLE devices, last 60 s</h2><div class="sub">Advertisers heard by the BLE board, busiest first. Random addresses change every 10–20 min, so one device can appear several times.</div></div>
+      <input class="search" id="ble-q" type="search" placeholder="Filter name or address" aria-label="Filter BLE devices">
+    </div>
+    <div class="tablebox" id="ble-table"></div>
+  </section>
+  <p class="note" style="margin-top:14px">Press 0–9 or a–z anywhere on this page (outside a text box) to mark an event in the recording.</p>
+</main>
+<div class="tip" id="tip"></div>
+<div class="toast" id="toast"></div>
+<script>
+'use strict';
+// ---------------------------------------------------------------- state
+let N = null;              // latest now.json
+let H = null;              // latest data.json (waterfall)
+const S = { span: null, ev: 'all', wkind: 'all', wband: 'all', wch: null, wq: '', bq: '', sel: null, paused: false,
+            wsort: { key: null, desc: true }, bsort: { key: 'rate', desc: true }, ssort: { key: null, desc: true } };
+const HIST = new Map();    // addr -> [{t, ctl, data, fps, rssi}]
+const HIST_MAX = 300;
+const pad = n => String(n).padStart(2, '0');
+function hhmmss(ms) { if (ms == null) return '–'; const d = new Date(ms); return pad(d.getHours()) + ':' + pad(d.getMinutes()) + ':' + pad(d.getSeconds()); }
+function pct(v) { if (v == null) return '–'; const p = v * 100; return (p < 10 ? p.toFixed(1) : p.toFixed(0)) + '%'; }
+function num(v, unit) { if (v == null) return '–'; const a = Math.abs(v); const s = a >= 100 ? v.toFixed(0) : a >= 10 ? v.toFixed(1) : v.toFixed(a >= 1 ? 1 : 2); return unit ? s + ' ' + unit : s; }
+function dur(s) { if (s == null) return ''; s = Math.round(s); if (s < 60) return s + ' s'; const m = Math.floor(s / 60); return m < 60 ? m + ' min ' + (s % 60) + ' s' : Math.floor(m / 60) + ' h ' + (m % 60) + ' min'; }
+function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = String(text); return e; }
+const SVGNS = 'http://www.w3.org/2000/svg';
+function sv(tag, attrs, text) { const e = document.createElementNS(SVGNS, tag); for (const k in attrs || {}) e.setAttribute(k, attrs[k]); if (text != null) e.textContent = String(text); return e; }
+
+// ---------------------------------------------------------------- tooltip
+const tip = document.getElementById('tip');
+function showTip(ev, v, s, t) {
+  tip.replaceChildren(el('div', 'v', v)); if (s) tip.appendChild(el('div', 's', s)); if (t) tip.appendChild(el('div', 't', t));
+  tip.style.display = 'block';
+  const w = tip.offsetWidth, h = tip.offsetHeight; let x = ev.clientX + 14, y = ev.clientY + 14;
+  if (x + w > innerWidth - 4) x = ev.clientX - w - 14; if (y + h > innerHeight - 4) y = ev.clientY - h - 14;
+  tip.style.left = x + 'px'; tip.style.top = y + 'px';
+}
+function hideTip() { tip.style.display = 'none'; }
+const toast = document.getElementById('toast');
+function flash(t) { toast.textContent = t; toast.style.display = 'block'; clearTimeout(flash.h); flash.h = setTimeout(() => toast.style.display = 'none', 1500); }
+
+// ---------------------------------------------------------------- header + boards
+const REC = { W: 'Wi-Fi frames', K: 'channel changes', S: 'network names', B: 'BLE adverts', E: 'spectrum rows', C: 'carriers',
+              P: 'dwell captures', N: 'stats', T: 'clock ticks', H: 'hello', A: 'replies' };
+const STATE = { ok: ['good', 'Streaming'], warning: ['warning', 'Check'], silent: ['critical', 'Silent'], waiting: ['idle', 'Waiting'] };
+function renderHeader() {
+  const sub = document.getElementById('sub');
+  const parts = [(N.replay ? 'replay · ' : 'live · ') + (N.recording || ''), 'up ' + dur(N.uptime_s), N.lines.toLocaleString() + ' lines'];
+  if (!N.baseline_ready) parts.push('learning typical levels…');
+  sub.textContent = parts.join(' · ');
+  const ok = N.boards.filter(b => b.state === 'ok').length;
+  document.getElementById('boards-sub').textContent = ok + ' of ' + N.boards.length + ' streaming';
+}
+function spark(vals) {
+  const W = 120, Hh = 30, s = sv('svg', { class: 'spark', viewBox: `0 0 ${W} ${Hh}`, preserveAspectRatio: 'none', 'aria-hidden': 'true' });
+  const mx = Math.max(1, ...vals);
+  s.appendChild(sv('line', { x1: 0, x2: W, y1: Hh - 1, y2: Hh - 1, class: 'axis' }));
+  const pts = vals.map((v, i) => (i / Math.max(1, vals.length - 1) * W).toFixed(1) + ',' + (Hh - 2 - v / mx * (Hh - 5)).toFixed(1));
+  s.appendChild(sv('polyline', { points: pts.join(' '), class: 's1', 'vector-effect': 'non-scaling-stroke' }));
+  return s;
+}
+function renderBoards() {
+  const box = document.getElementById('boards');
+  box.replaceChildren();
+  if (!N.boards.length) { box.appendChild(el('div', 'empty', 'No boards yet.')); return; }
+  for (const b of N.boards) {
+    const t = el('div', 'tile');
+    const head = el('div', 'tile-head');
+    head.appendChild(el('span', 'rx', b.rx_id));
+    const [cls, label] = STATE[b.state] || STATE.waiting;
+    const bd = el('span', 'badge'); bd.appendChild(el('span', 'dot ' + cls)); bd.appendChild(document.createTextNode(label));
+    head.appendChild(bd); t.appendChild(head);
+    t.appendChild(el('div', 'role', b.role));
+    const hero = el('div', 'hero');
+    const hv = el('div'); hv.appendChild(el('span', 'v num', num(b.lps))); hv.appendChild(el('span', 'u', 'lines/s'));
+    hero.appendChild(hv);
+    const sp = spark(b.lps_hist); sp.addEventListener('pointermove', ev => showTip(ev, num(b.lps, 'lines/s'), b.rx_id + ' · last 2 min', 'peak ' + Math.max(...b.lps_hist) + ' lines/s'));
+    sp.addEventListener('pointerleave', hideTip);
+    hero.appendChild(sp); t.appendChild(hero);
+    const kv = el('dl', 'kv');
+    const add = (k, v, cls) => { if (v === '' || v == null) return; kv.appendChild(el('dt', '', k)); const dd = el('dd', cls || '', v); dd.title = v; kv.appendChild(dd); };
+    add('firmware', [b.board, b.fw].filter(Boolean).join(' '));
+    add('port', b.port);
+    if (b.channel != null) add('channel', String(b.channel));
+    const rec = Object.entries(b.rec_ps).filter(([k]) => !'TH'.includes(k)).sort((x, y) => y[1] - x[1]).slice(0, 4);
+    add('output', rec.map(([k, v]) => (REC[k] || k) + ' ' + num(v) + '/s').join(' · '));
+    const c = b.counters;
+    const ctr = Object.keys(c).filter(k => ['odrop', 'qdrop', 'aggfull', 'tune_err', 'cap_err', 'restart'].includes(k) && c[k]).map(k => k + ' ' + c[k]);
+    if (c.dwell_cps) ctr.unshift('dwell ' + c.dwell_cps + '/s');
+    if (c.sps) ctr.unshift(c.sps + ' steps/s');
+    add('counters', ctr.join(' · '));
+    if (b.age_s != null && b.age_s > 1.5) add('last line', dur(b.age_s) + ' ago', b.state === 'silent' ? 'err' : '');
+    if (b.reply) add('last reply', b.reply, b.reply.startsWith('ERR') ? 'err' : '');
+    if (b.malformed) add('malformed', String(b.malformed), 'err');
+    t.appendChild(kv);
+    box.appendChild(t);
+  }
+}
+
+// ---------------------------------------------------------------- KPIs
+function renderKpis() {
+  const box = document.getElementById('kpis'); box.replaceChildren();
+  const sp = N.spectrum;
+  const kpi = (k, v, s, hot) => { const d = el('div', 'kpi' + (hot ? ' hot' : '')); d.appendChild(el('div', 'k', k)); d.appendChild(el('div', 'v num', v)); d.appendChild(el('div', 's', s)); box.appendChild(d); };
+  if (sp) {
+    kpi('2.4 GHz busy', pct(sp.ism), sp.ism_base == null ? 'learning typical…' : 'typically ' + pct(sp.ism_base), sp.ism_base != null && sp.ism > 2 * Math.max(sp.ism_base, 0.03));
+    const chs = sp.channels.filter(c => c.busy != null);
+    if (chs.length) {
+      const top = chs.reduce((a, c) => (c.busy > a.busy ? c : a));
+      kpi('Busiest Wi-Fi channel', 'ch ' + top.ch + ' · ' + pct(top.busy), top.base == null ? 'learning typical…' : 'typically ' + pct(top.base), top.base != null && top.busy > 3 * Math.max(top.base, 0.05));
+    }
+    let v = '–', s = 'no 2.4 GHz spectrum yet';
+    if (sp.bt_masked_s) { v = 'not judged'; s = sp.bt_masked_s + ' s left out: ch ' + sp.bt_masked_ch + ' surge'; }
+    else if (sp.bt_x != null) { v = '×' + num(sp.bt_x); s = 'quiet bins ' + pct(sp.bt) + ' busy (typ. ' + pct(sp.bt_base) + ')'; }
+    else if (sp.bt != null) { v = pct(sp.bt); s = 'learning typical…'; }
+    kpi('Bluetooth-like hopping', v, s, sp.bt_x != null && sp.bt_x >= 2.5 && !sp.bt_masked_s);
+    for (const b of sp.bands || []) kpi(b.name, pct(b.busy), b.base == null ? 'learning typical…' : 'typically ' + pct(b.base), b.base != null && b.busy > 3 * Math.max(b.base, 0.005) && b.busy > 0.02);
+  } else kpi('Spectrum', '–', 'no S3 data yet');
+  const hot = N.wifi.filter(w => w.base_ready !== false && w.x != null && w.x >= 5 && ((w.ctl || 0) >= 30 || (w.data_fps || 0) >= 30 || (w.kbps || 0) >= 20));
+  kpi('Wi-Fi above usual', String(hot.length), hot.length ? hot[0].label : 'none ≥ ×5 with real volume', hot.length > 0);
+  kpi('Heard, last 60 s', N.counts.aps + ' · ' + N.counts.clients + ' · ' + N.counts.ble, 'access points · Wi-Fi clients · BLE');
+  const c5 = (N.wifi_channels || []).filter(c => c.band === '5' && c.traffic != null);
+  if (c5.length) {
+    const top = c5.reduce((a, c) => (c.traffic > a.traffic ? c : a));
+    kpi('Busiest 5 GHz channel', 'ch ' + top.ch + ' · ' + num(top.traffic) + '/s',
+        (top.top ? top.top.label + ' · ' : '') + (top.base == null ? 'learning typical…' : 'typically ' + num(top.base) + '/s'),
+        top.x != null && top.x >= 5 && top.traffic >= 30);
+  } else kpi('Busiest 5 GHz channel', '–', N.wifi_board ? 'no 5 GHz channel listened in 30 s' : 'no Wi-Fi board');
+  kpi('5 GHz, last 60 s', N.counts.aps5 + ' · ' + N.counts.clients5, 'access points · clients on 5 GHz');
+  const act = N.events.filter(e => e.active && e.kind !== 'mark').length;
+  kpi('Active events', String(act), act ? N.events.find(e => e.active).title : 'all quiet', act > 0);
+}
+
+// ---------------------------------------------------------------- spectrum now
+function niceMax(v) { const steps = [0.05, 0.1, 0.2, 0.3, 0.5, 0.75, 1]; for (const s of steps) if (v <= s) return s; return 1; }
+function spanName(s) { return s.lo >= 2400 && s.hi <= 2500 ? '2.4 GHz' : s.lo + '–' + s.hi; }
+const NAMED = [['AWS uplink', 1710, 1780], ['PCS uplink', 1850, 1910], ['PCS downlink', 1930, 1995], ['AWS downlink', 2110, 2200],
+               ['WCS', 2305, 2360], ['n41 / B41', 2496, 2690]];
+function renderSpanSeg() {
+  const seg = document.getElementById('seg-span'); seg.replaceChildren();
+  if (!N.spans.length) return;
+  if (!S.span || !N.spans.some(s => s.lo === S.span)) S.span = (N.spans.find(s => s.lo <= 2412 && s.hi >= 2462) || N.spans[0]).lo;
+  for (const s of N.spans) {
+    const b = el('button', '', spanName(s)); b.dataset.v = s.lo; b.setAttribute('aria-pressed', String(s.lo === S.span));
+    b.addEventListener('click', () => { S.span = s.lo; renderSpectrum(); });
+    seg.appendChild(b);
+  }
+}
+function renderSpectrum() {
+  renderSpanSeg();
+  const box = document.getElementById('spec-chart'); box.replaceChildren();
+  const sp = N.spans.find(s => s.lo === S.span);
+  document.getElementById('chan-wrap').hidden = !(sp && sp.lo <= 2412 && sp.hi >= 2462);
+  if (!sp) { box.appendChild(el('div', 'empty', 'No spectrum from the S3 yet.')); document.getElementById('spec-sub').textContent = ''; renderChannels(); return; }
+  const ism = sp.lo <= 2412 && sp.hi >= 2462;
+  document.getElementById('spec-title').textContent = 'Spectrum now, ' + sp.lo + '–' + sp.hi + ' MHz';
+  document.getElementById('spec-sub').textContent = 'Share of the time each MHz was above the S3’s busy threshold.' + (ism ? ' Wi-Fi channel centres marked below the axis.' : '');
+  const W = Math.max(320, box.clientWidth || 700), Hh = 230, ml = 40, mr = 10, mt = 10, mb = ism ? 44 : 34;
+  const n = sp.hi - sp.lo, pw = W - ml - mr, ph = Hh - mt - mb;
+  const all = sp.duty.concat(sp.base).filter(v => v != null);
+  const ymax = niceMax(Math.max(0.05, ...all) * 1.1);
+  const X = f => ml + (f - sp.lo + 0.5) / n * pw, Y = v => mt + ph - v / ymax * ph;
+  const svg = sv('svg', { viewBox: `0 0 ${W} ${Hh}`, role: 'img', 'aria-label': 'Busy share per MHz now and typical' });
+  for (let i = 0; i <= 4; i++) {
+    const v = ymax * i / 4, y = Y(v);
+    svg.appendChild(sv('line', { x1: ml, x2: W - mr, y1: y, y2: y, class: i ? 'grid' : 'axis' }));
+    svg.appendChild(sv('text', { x: ml - 6, y: y + 4, 'text-anchor': 'end' }, Math.round(v * 100) + '%'));
+  }
+  const step = n <= 100 ? 10 : n <= 250 ? 25 : 50;
+  for (let f = Math.ceil((sp.lo + 1) / step) * step; f <= sp.hi; f += step) svg.appendChild(sv('text', { x: ml + (f - sp.lo) / n * pw, y: mt + ph + 14, 'text-anchor': 'middle' }, f));
+  if (ism) {
+    for (let ch = 1; ch <= 13; ch++) {
+      const f = 2407 + 5 * ch; if (f < sp.lo || f >= sp.hi) continue;
+      const x = X(f); svg.appendChild(sv('line', { x1: x, x2: x, y1: mt + ph + 18, y2: mt + ph + 22, class: 'axis' }));
+      svg.appendChild(sv('text', { x, y: mt + ph + 34, 'text-anchor': 'middle', class: [1, 6, 11].includes(ch) ? 'lbl-strong' : 'lbl' }, ch));
+    }
+    svg.appendChild(sv('text', { x: ml - 6, y: mt + ph + 34, 'text-anchor': 'end' }, 'ch'));
+  } else {
+    for (const [name, lo, hi] of NAMED) {
+      if (hi <= sp.lo || lo >= sp.hi) continue;
+      const a = ml + (Math.max(lo, sp.lo) - sp.lo) / n * pw, b = ml + (Math.min(hi, sp.hi) - sp.lo) / n * pw;
+      svg.appendChild(sv('line', { x1: a, x2: b, y1: mt + ph + 22, y2: mt + ph + 22, class: 'axis' }));
+      svg.appendChild(sv('text', { x: (a + b) / 2, y: mt + ph + 32, 'text-anchor': 'middle', class: 'lbl' }, name));
+    }
+  }
+  const path = (vals, close) => {
+    let d = '', open = false, start = 0;
+    vals.forEach((v, i) => {
+      if (v == null) { if (open && close) d += `L${X(sp.lo + i - 1).toFixed(1)},${Y(0)}Z`; open = false; return; }
+      const x = X(sp.lo + i).toFixed(1), y = Y(v).toFixed(1);
+      if (!open) { d += close ? `M${x},${Y(0)}L${x},${y}` : `M${x},${y}`; open = true; start = i; } else d += `L${x},${y}`;
+    });
+    if (open && close) d += `L${X(sp.lo + vals.length - 1).toFixed(1)},${Y(0)}Z`;
+    return d;
+  };
+  svg.appendChild(sv('path', { d: path(sp.duty, true), class: 'area1' }));
+  svg.appendChild(sv('path', { d: path(sp.duty, false), class: 's1' }));
+  svg.appendChild(sv('path', { d: path(sp.base, false), class: 'typ' }));
+  const xh = sv('line', { y1: mt, y2: mt + ph, class: 'xh', visibility: 'hidden' }); svg.appendChild(xh);
+  const hit = sv('rect', { x: ml, y: mt, width: pw, height: ph, class: 'hit' }); svg.appendChild(hit);
+  hit.addEventListener('pointermove', ev => {
+    const r = svg.getBoundingClientRect(), x = (ev.clientX - r.left) / r.width * W;
+    const i = Math.min(n - 1, Math.max(0, Math.floor((x - ml) / pw * n))), f = sp.lo + i;
+    xh.setAttribute('x1', X(f)); xh.setAttribute('x2', X(f)); xh.setAttribute('visibility', 'visible');
+    const chs = []; for (let ch = 1; ch <= 13; ch++) if (Math.abs(f - (2407 + 5 * ch)) < 10) chs.push(ch);
+    const band = NAMED.find(([, lo, hi]) => f >= lo && f < hi);
+    showTip(ev, pct(sp.duty[i]) + ' busy now', 'typically ' + pct(sp.base[i]) + (sp.db[i] != null ? ' · mean ' + sp.db[i].toFixed(1) + ' dBFS' : '') + (sp.peak[i] != null ? ' · peak ' + sp.peak[i].toFixed(1) : ''),
+            f + ' MHz' + (chs.length && ism ? ' · Wi-Fi ch ' + chs[0] + (chs.length > 1 ? '–' + chs[chs.length - 1] : '') : '') + (band ? ' · ' + band[0] : ''));
+  });
+  hit.addEventListener('pointerleave', () => { xh.setAttribute('visibility', 'hidden'); hideTip(); });
+  box.appendChild(svg);
+  renderChannels();
+  renderSpecTable(sp);
+}
+function renderChannels() {
+  const box = document.getElementById('chan-chart'); box.replaceChildren();
+  const sp = N.spectrum; if (!sp) return;
+  const chs = sp.channels;
+  const W = Math.max(320, box.clientWidth || 700), Hh = 150, ml = 40, mr = 10, mt = 16, mb = 22, pw = W - ml - mr, ph = Hh - mt - mb;
+  const ymax = niceMax(Math.max(0.05, ...chs.map(c => Math.max(c.busy || 0, c.base || 0))) * 1.1);
+  const Y = v => mt + ph - v / ymax * ph, bw = pw / chs.length;
+  const svg = sv('svg', { viewBox: `0 0 ${W} ${Hh}`, role: 'img', 'aria-label': 'Busy share per Wi-Fi channel' });
+  for (let i = 0; i <= 2; i++) { const v = ymax * i / 2, y = Y(v); svg.appendChild(sv('line', { x1: ml, x2: W - mr, y1: y, y2: y, class: i ? 'grid' : 'axis' })); svg.appendChild(sv('text', { x: ml - 6, y: y + 4, 'text-anchor': 'end' }, Math.round(v * 100) + '%')); }
+  const top = chs.reduce((a, c) => ((c.busy || 0) > (a.busy || 0) ? c : a), chs[0]);
+  chs.forEach((c, i) => {
+    const x = ml + i * bw, w = Math.max(4, bw - 6), cx = x + bw / 2;
+    if (c.busy != null) {
+      const h = Math.max(1, ph - (Y(c.busy) - mt)), y = Y(c.busy);
+      const r = Math.min(4, w / 2, h);
+      svg.appendChild(sv('path', { d: `M${cx - w / 2},${mt + ph}V${y + r}Q${cx - w / 2},${y} ${cx - w / 2 + r},${y}H${cx + w / 2 - r}Q${cx + w / 2},${y} ${cx + w / 2},${y + r}V${mt + ph}Z`, class: 'bar' + ([1, 6, 11].includes(c.ch) ? '' : ' dim') }));
+    }
+    if (c.base != null) svg.appendChild(sv('line', { x1: cx - w / 2 - 2, x2: cx + w / 2 + 2, y1: Y(c.base), y2: Y(c.base), class: 'tick-typ' }));
+    svg.appendChild(sv('text', { x: cx, y: Hh - 6, 'text-anchor': 'middle', class: [1, 6, 11].includes(c.ch) ? 'lbl-strong' : 'lbl' }, c.ch));
+    if (c === top && c.busy != null) svg.appendChild(sv('text', { x: cx, y: Y(c.busy) - 4, 'text-anchor': 'middle', class: 'lbl-strong' }, pct(c.busy)));
+    const hit = sv('rect', { x, y: mt, width: bw, height: ph + mb, class: 'hit' });
+    hit.addEventListener('pointermove', ev => showTip(ev, 'ch ' + c.ch + ' · ' + pct(c.busy) + ' busy', 'typically ' + pct(c.base), (2407 + 5 * c.ch - 10) + '–' + (2407 + 5 * c.ch + 10) + ' MHz'));
+    hit.addEventListener('pointerleave', hideTip);
+    svg.appendChild(hit);
+  });
+  box.appendChild(svg);
+}
+function renderSpecTable(sp) {
+  const box = document.getElementById('spec-table');
+  if (!document.getElementById('spec-table-box').open) { box.replaceChildren(); return; }
+  const rows = sp.duty.map((v, i) => ({ f: sp.lo + i, now: v, typ: sp.base[i], db: sp.db[i], peak: sp.peak[i] }));
+  box.replaceChildren(table([{ k: 'f', t: 'MHz', n: true }, { k: 'now', t: 'Busy now', n: true, f: pct }, { k: 'typ', t: 'Typical', n: true, f: pct },
+    { k: 'db', t: 'Mean dBFS', n: true, f: v => v == null ? '–' : v.toFixed(1) }, { k: 'peak', t: 'Peak dBFS', n: true, f: v => v == null ? '–' : v.toFixed(1) }], rows, S.ssort, null, null, () => renderSpecTable(sp)));
+}
+document.getElementById('spec-table-box').addEventListener('toggle', () => N && renderSpectrum());
+
+// ---------------------------------------------------------------- Wi-Fi by channel (C5)
+const CH24 = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11];
+const CH5 = [36, 40, 44, 48, 52, 56, 60, 64, 100, 104, 108, 112, 116, 120, 124, 128, 132, 136, 140, 144, 149, 153, 157, 161, 165];
+const UNII = [['UNII-1', 36, 48], ['UNII-2', 52, 64], ['UNII-2e (radar)', 100, 144], ['UNII-3', 149, 165]];
+function chFreq(ch) { return ch <= 14 ? 2407 + 5 * ch : 5000 + 5 * ch; }
+function renderWifiChannels() {
+  const rows = new Map((N.wifi_channels || []).map(c => [c.ch, c]));
+  const all = [...rows.values()].filter(c => c.traffic != null);
+  const ymax = (() => { const m = Math.max(5, ...all.map(c => Math.max(c.traffic, c.base || 0))) * 1.12; const e = Math.pow(10, Math.floor(Math.log10(m))); return Math.ceil(m / e * 2) / 2 * e; })();
+  chanBars(document.getElementById('wch-24'), CH24, rows, ymax, false);
+  chanBars(document.getElementById('wch-5'), CH5, rows, ymax, true);
+  const wb = N.wifi_board, note = document.getElementById('wch-note');
+  if (!wb) { note.textContent = 'No Wi-Fi board.'; return; }
+  const v = wb.visited || [];
+  note.textContent = (v.length <= 1 && wb.channel != null ? 'The Wi-Fi board is parked on channel ' + wb.channel + ': other channels are not listened to. Start without --wifi-ch to hop both bands.'
+    : 'The Wi-Fi board is hopping: ' + v.length + ' channels visited in the last 5 s, so each bar covers the moments it was there.')
+    + ' 2.4 GHz channels overlap: a transmitter is also heard from its neighbours.';
+}
+function chanBars(box, chans, rows, ymax, five) {
+  box.replaceChildren();
+  const W = Math.max(260, box.clientWidth || 400), Hh = five ? 190 : 190, ml = 40, mr = 6, mt = 16, mb = five ? 36 : 22;
+  const pw = W - ml - mr, ph = Hh - mt - mb, bw = pw / chans.length, Y = v => mt + ph - v / ymax * ph;
+  const svg = sv('svg', { viewBox: `0 0 ${W} ${Hh}`, role: 'img', 'aria-label': (five ? '5' : '2.4') + ' GHz Wi-Fi traffic per channel' });
+  const defs = sv('defs'), pat = sv('pattern', { id: 'nl-hatch', width: 6, height: 6, patternUnits: 'userSpaceOnUse', patternTransform: 'rotate(45)' });
+  pat.appendChild(sv('rect', { width: 6, height: 6, class: 'hatch-a' })); pat.appendChild(sv('line', { x1: 0, y1: 0, x2: 0, y2: 6, class: 'hatch-b' }));
+  defs.appendChild(pat); svg.appendChild(defs);
+  for (let i = 0; i <= 2; i++) { const v = ymax * i / 2, y = Y(v); svg.appendChild(sv('line', { x1: ml, x2: W - mr, y1: y, y2: y, class: i ? 'grid' : 'axis' })); svg.appendChild(sv('text', { x: ml - 6, y: y + 4, 'text-anchor': 'end' }, num(v))); }
+  let top = null;
+  for (const ch of chans) { const c = rows.get(ch); if (c && c.traffic != null && (!top || c.traffic > top.traffic)) top = c; }
+  chans.forEach((ch, i) => {
+    const c = rows.get(ch), x = ml + i * bw, w = Math.max(3, bw - (five ? 3 : 6)), cx = x + bw / 2, x0 = cx - w / 2;
+    if (S.wch === ch) svg.appendChild(sv('rect', { x, y: mt, width: bw, height: ph, class: 'selcol' }));
+    if (!c || c.traffic == null) svg.appendChild(sv('rect', { x: x0, y: mt + ph - 14, width: w, height: 14, class: 'nl' }));
+    else if (!c.traffic) svg.appendChild(sv('line', { x1: x0, x2: x0 + w, y1: mt + ph - 1.5, y2: mt + ph - 1.5, class: 'quiet' }));
+    else {
+      const yc = Y(c.ctl || 0), yd = Y((c.ctl || 0) + (c.data || 0)), base = mt + ph;
+      if (c.ctl > 0) svg.appendChild(sv('rect', { x: x0, y: yc, width: w, height: Math.max(1, base - yc), class: 'seg1' }));
+      if (c.data > 0) svg.appendChild(sv('rect', { x: x0, y: yd, width: w, height: Math.max(1, yc - yd - (c.ctl > 0 ? 2 : 0)), class: 'seg2' }));
+      if (c.base != null) svg.appendChild(sv('line', { x1: x0 - 1, x2: x0 + w + 1, y1: Y(c.base), y2: Y(c.base), class: 'tick-typ' }));
+      if (c === top && c.traffic > 0) svg.appendChild(sv('text', { x: cx, y: Y(c.traffic) - 4, 'text-anchor': 'middle', class: 'lbl-strong' }, num(c.traffic)));
+    }
+    const lbl = five && bw < 22 && i % 2 ? null : ch;
+    if (lbl != null) svg.appendChild(sv('text', { x: cx, y: mt + ph + 13, 'text-anchor': 'middle', class: (top && top.ch === ch) || S.wch === ch ? 'lbl-strong' : 'lbl' }, lbl));
+    const hit = sv('rect', { x, y: mt, width: bw, height: ph + 16, class: 'hit' });
+    hit.style.cursor = 'pointer';
+    hit.addEventListener('pointermove', ev => {
+      if (!c || c.traffic == null) return showTip(ev, 'ch ' + ch + ' · not listened in 30 s', chFreq(ch) + ' MHz', c && c.base != null ? 'typically ' + num(c.base) + ' frames/s' : '');
+      showTip(ev, 'ch ' + ch + ' · ' + num(c.ctl) + ' control/s · ' + num(c.data) + ' data/s',
+        c.devices + ' transmitter' + (c.devices === 1 ? '' : 's') + (c.top ? ' · busiest: ' + c.top.label + ' (' + num(c.top.traffic) + '/s, ' + c.top.rssi + ' dBm)' : '') + ' · all frames ' + num(c.fps) + '/s',
+        chFreq(ch) + ' MHz · listened ' + num(c.listen_s) + ' s of the last 30 · typical ' + (c.base == null ? 'not learnt yet' : num(c.base) + '/s'));
+    });
+    hit.addEventListener('pointerleave', hideTip);
+    hit.addEventListener('click', () => { S.wch = S.wch === ch ? null : ch; renderWifiChannels(); renderTables(); });
+    svg.appendChild(hit);
+  });
+  if (five) for (const [name, lo, hi] of UNII) {
+    const a = ml + chans.indexOf(lo) * bw + 2, b = ml + (chans.indexOf(hi) + 1) * bw - 2;
+    svg.appendChild(sv('line', { x1: a, x2: b, y1: mt + ph + 20, y2: mt + ph + 20, class: 'axis' }));
+    svg.appendChild(sv('text', { x: (a + b) / 2, y: mt + ph + 32, 'text-anchor': 'middle' }, name));
+  }
+  box.appendChild(svg);
+}
+
+// ---------------------------------------------------------------- events
+const KIND = { surge: 'Surge', traffic: 'Traffic', bt: 'Bluetooth', band: 'Cell band', board: 'Board', mark: 'Mark' };
+function renderEvents() {
+  const ul = document.getElementById('events'); ul.replaceChildren();
+  const evs = N.events.filter(e => S.ev === 'all' || (S.ev === 'activity' ? !['board', 'mark'].includes(e.kind) : e.kind === S.ev));
+  if (!evs.length) { const li = el('li', 'empty', S.ev === 'all' ? 'Nothing detected yet.' : 'None of this kind yet.'); ul.appendChild(li); return; }
+  for (const e of evs.slice(0, 120)) {
+    const li = el('li', 'ev' + (e.active ? ' active' : ''));
+    const w = el('div', 'when'); w.appendChild(el('b', 'num', hhmmss(e.start)));
+    w.appendChild(document.createTextNode(e.active ? dur(e.dur_s) + ' so far' : e.dur_s ? dur(e.dur_s) : 'once'));
+    li.appendChild(w);
+    const t = el('div', 't');
+    t.appendChild(el('span', 'tag', KIND[e.kind] || e.kind));
+    if (e.severity !== 'info') t.appendChild(el('span', 'sev ' + e.severity, e.severity === 'critical' ? 'Critical' : 'Warning'));
+    t.appendChild(el('span', '', e.title));
+    if (e.active) t.appendChild(el('span', 'live-tag', '● active'));
+    li.appendChild(t);
+    li.appendChild(el('div', 'd', e.detail));
+    ul.appendChild(li);
+  }
+}
+
+// ---------------------------------------------------------------- tables
+function table(cols, rows, sort, onPick, selKey, redraw) {
+  const wrap = el('div');
+  const t = el('table'), thead = el('thead'), hr = el('tr'), tb = el('tbody');
+  const rs = rows.slice();
+  if (sort.key != null) rs.sort((a, b) => {
+    const x = a[sort.key], y = b[sort.key]; if (x === y) return 0; if (x == null) return 1; if (y == null) return -1;
+    const c = typeof x === 'number' && typeof y === 'number' ? x - y : String(x).localeCompare(String(y)); return sort.desc ? -c : c;
+  });
+  for (const c of cols) {
+    const th = el('th', c.n ? 'n' : '', c.t); th.title = c.tip || '';
+    if (sort.key === c.k) th.setAttribute('aria-sort', sort.desc ? 'descending' : 'ascending');
+    th.addEventListener('click', () => { if (sort.key === c.k) sort.desc = !sort.desc; else { sort.key = c.k; sort.desc = !!c.n; } (redraw || renderTables)(); });
+    hr.appendChild(th);
+  }
+  thead.appendChild(hr);
+  for (const r of rs) {
+    const tr = el('tr');
+    if (selKey && r[selKey] === S.sel) tr.setAttribute('aria-selected', 'true');
+    for (const c of cols) {
+      const v = r[c.k];
+      const td = el('td', c.cls || (c.n ? 'n' : ''));
+      if (c.node) td.appendChild(c.node(v, r)); else td.textContent = c.f ? c.f(v, r) : v == null ? '–' : v;
+      if (c.k === 'label') td.title = v || '';
+      tr.appendChild(td);
+    }
+    if (onPick) tr.addEventListener('click', () => onPick(r));
+    tb.appendChild(tr);
+  }
+  t.appendChild(thead); t.appendChild(tb); wrap.appendChild(t);
+  if (!rs.length) wrap.appendChild(el('div', 'empty', 'none'));
+  return wrap;
+}
+function xnode(v, r) {
+  if (r && r.base_ready === false) { const s = el('span', 'muted', 'learning'); s.title = 'Fewer than 30 s of history for this transmitter yet'; return s; }
+  return el('span', 'xchip' + (v != null && v >= 5 ? ' hot' : ''), v == null ? '–' : '×' + num(v));
+}
+function renderTables() {
+  const q = S.wq.toLowerCase();
+  const wrows = N.wifi.filter(w => (S.wkind === 'all' || (S.wkind === 'ap') === w.is_ap) && (!q || (w.label + ' ' + w.addr).toLowerCase().includes(q))
+    && (S.wband === 'all' || (S.wband === '5') === (w.ch > 14)) && (S.wch == null || w.ch === S.wch));
+  const chip = document.getElementById('wch-chip');
+  chip.hidden = S.wch == null; chip.textContent = 'ch ' + S.wch + ' ✕';
+  const wbox = document.getElementById('wifi-table'), st = wbox.scrollTop;
+  wbox.replaceChildren(table([
+    { k: 'label', t: 'Transmitter', cls: 'name' }, { k: 'addr', t: 'Address', cls: 'addr' }, { k: 'ch', t: 'Ch', n: true },
+    { k: 'fps', t: 'Frames/s', n: true, f: v => num(v) }, { k: 'data_fps', t: 'Data/s', n: true, f: v => num(v), tip: 'Data frames with a payload, per second of listening' },
+    { k: 'kbps', t: 'kB/s', n: true, f: v => num(v), tip: 'Bytes of decodable data frames only' },
+    { k: 'ctl', t: 'Control/s', n: true, f: v => num(v), tip: 'Block-acks, RTS, PS-Poll: shows traffic too fast for the C5 to decode' },
+    { k: 'x', t: '× usual', n: true, node: xnode, tip: 'Against this transmitter’s own median over the last 10 min' },
+    { k: 'rssi', t: 'RSSI', n: true, f: v => v == null ? '–' : v + ' dBm' }, { k: 'phy', t: 'PHY' },
+  ], wrows, S.wsort, r => { S.sel = S.sel === r.addr ? null : r.addr; renderTables(); renderDetail(); }, 'addr'));
+  wbox.scrollTop = st;
+  const bq = S.bq.toLowerCase();
+  const brows = N.ble.filter(b => !bq || (b.label + ' ' + b.addr).toLowerCase().includes(bq));
+  const bbox = document.getElementById('ble-table'), bst = bbox.scrollTop;
+  bbox.replaceChildren(table([
+    { k: 'label', t: 'Device', cls: 'name' }, { k: 'addr', t: 'Address', cls: 'addr' }, { k: 'rate', t: 'Adverts/s', n: true, f: v => num(v) },
+    { k: 'rssi', t: 'RSSI now', n: true, f: v => v + ' dBm' }, { k: 'rssi_max', t: 'Best', n: true, f: v => v + ' dBm' },
+    { k: 'random', t: 'Random addr', f: v => v ? 'yes' : '' }, { k: 'age_s', t: 'Last heard', n: true, f: v => v < 1.5 ? 'now' : dur(v) + ' ago' },
+  ], brows, S.bsort, null));
+  bbox.scrollTop = bst;
+}
+
+// ---------------------------------------------------------------- transmitter detail
+function recordHistory() {
+  const t = N.now || Date.now();
+  const seen = new Set();
+  for (const w of N.wifi) {
+    seen.add(w.addr);
+    let h = HIST.get(w.addr); if (!h) { h = []; HIST.set(w.addr, h); }
+    h.push({ t, ctl: w.ctl, data: w.data_fps, fps: w.fps, rssi: w.rssi });
+    if (h.length > HIST_MAX) h.shift();
+  }
+  for (const [a, h] of HIST) if (!seen.has(a)) { h.push({ t, ctl: null, data: null, fps: null, rssi: null }); if (h.length > HIST_MAX) h.shift(); if (h.every(p => p.fps == null)) HIST.delete(a); }
+}
+function lineChart(box, pts, series, opts) {
+  box.replaceChildren();
+  const W = Math.max(300, box.clientWidth || 500), Hh = opts.h || 190, ml = 44, mr = 66, mt = 10, mb = 22, pw = W - ml - mr, ph = Hh - mt - mb;
+  const t0 = pts[0].t, t1 = Math.max(t0 + 1000, pts[pts.length - 1].t);
+  let lo = opts.lo, hi = opts.hi;
+  const vals = []; for (const p of pts) for (const s of series) if (p[s.k] != null) vals.push(p[s.k]);
+  if (hi == null) { const m = Math.max(1, ...vals); const e = Math.pow(10, Math.floor(Math.log10(m))); hi = Math.ceil(m / e * 1.1) * e; }
+  if (lo == null) lo = 0;
+  if (opts.fit && vals.length) { lo = Math.floor(Math.min(...vals) / 10) * 10 - 5; hi = Math.ceil(Math.max(...vals) / 10) * 10 + 5; }
+  const X = t => ml + (t - t0) / (t1 - t0) * pw, Y = v => mt + ph - (v - lo) / (hi - lo) * ph;
+  const svg = sv('svg', { viewBox: `0 0 ${W} ${Hh}`, role: 'img', 'aria-label': opts.label });
+  for (let i = 0; i <= 3; i++) { const v = lo + (hi - lo) * i / 3, y = Y(v); svg.appendChild(sv('line', { x1: ml, x2: ml + pw, y1: y, y2: y, class: i ? 'grid' : 'axis' })); svg.appendChild(sv('text', { x: ml - 6, y: y + 4, 'text-anchor': 'end' }, num(v))); }
+  const span = (t1 - t0) / 1000, tstep = span > 240 ? 60 : span > 90 ? 30 : span > 30 ? 10 : 5;
+  for (let t = Math.ceil(t0 / 1000 / tstep) * tstep * 1000; t <= t1; t += tstep * 1000) svg.appendChild(sv('text', { x: X(t), y: Hh - 6, 'text-anchor': 'middle' }, hhmmss(t)));
+  for (const s of series) {
+    let d = '', open = false, last = null;
+    for (const p of pts) { const v = p[s.k]; if (v == null) { open = false; continue; } d += (open ? 'L' : 'M') + X(p.t).toFixed(1) + ',' + Y(v).toFixed(1); open = true; last = p; }
+    svg.appendChild(sv('path', { d, class: s.cls }));
+    if (last && opts.direct) svg.appendChild(sv('text', { x: X(last.t) + 6, y: Y(last[s.k]) + 4, class: 'lbl' }, s.name));
+  }
+  const xh = sv('line', { y1: mt, y2: mt + ph, class: 'xh', visibility: 'hidden' }); svg.appendChild(xh);
+  const hit = sv('rect', { x: ml, y: mt, width: pw, height: ph, class: 'hit' }); svg.appendChild(hit);
+  hit.addEventListener('pointermove', ev => {
+    const r = svg.getBoundingClientRect(), t = t0 + ((ev.clientX - r.left) / r.width * W - ml) / pw * (t1 - t0);
+    let best = pts[0]; for (const p of pts) if (Math.abs(p.t - t) < Math.abs(best.t - t)) best = p;
+    xh.setAttribute('x1', X(best.t)); xh.setAttribute('x2', X(best.t)); xh.setAttribute('visibility', 'visible');
+    showTip(ev, series.map(s => s.name + ' ' + (best[s.k] == null ? '–' : num(best[s.k]) + (opts.unit ? ' ' + opts.unit : ''))).join(' · '), opts.who, hhmmss(best.t));
+  });
+  hit.addEventListener('pointerleave', () => { xh.setAttribute('visibility', 'hidden'); hideTip(); });
+  box.appendChild(svg);
+}
+function renderDetail() {
+  const ch = document.getElementById('det-chart'), rs = document.getElementById('det-rssi');
+  // No pick yet: follow the transmitter furthest above its usual level (else the busiest).
+  if (!S.sel && N.wifi.length && (!S.auto || !N.wifi.some(x => x.addr === S.auto && (x.x || 0) >= 5))) {
+    const hot = N.wifi.filter(x => x.base_ready !== false && x.x != null && x.x >= 5);
+    S.auto = (hot.length ? hot.reduce((a, x) => (x.x > a.x ? x : a)) : N.wifi[0]).addr;
+  }
+  const addr = S.sel || S.auto;
+  const w = N.wifi.find(x => x.addr === addr), h = HIST.get(addr);
+  const hasData = h && h.some(p => p.fps != null);
+  document.getElementById('det-legend').hidden = !hasData;
+  document.getElementById('det-rssi-head').hidden = !hasData;
+  if (!addr || !hasData) {
+    ch.replaceChildren(el('div', 'empty', addr ? 'Not heard since this page opened.' : 'No Wi-Fi transmitters yet.'));
+    rs.replaceChildren(); document.getElementById('det-note').textContent = ''; return;
+  }
+  const last = [...h].reverse().find(p => p.fps != null);
+  document.getElementById('det-title').textContent = (w ? w.label : addr);
+  document.getElementById('det-sub').textContent = (S.sel ? '' : 'Following the most active · click a row to pick · ') + addr +
+    (w ? ' · ch ' + w.ch + ' · ' + (w.is_ap ? 'access point' : 'client') + (w.phy ? ' · ' + w.phy : '') : ' · not heard in the last 5 s');
+  const who = (w ? w.label : addr);
+  lineChart(ch, h, [{ k: 'ctl', name: 'Control/s', cls: 's1' }, { k: 'data', name: 'Data/s', cls: 's2' }], { label: 'Control and data frames per second', unit: 'frames/s', who, direct: true });
+  lineChart(rs, h, [{ k: 'rssi', name: 'RSSI', cls: 's1' }], { label: 'RSSI over time', unit: 'dBm', who, fit: true, h: 120, direct: false });
+  document.getElementById('det-note').textContent = 'Since this page opened, one point per second (5 s windows). Last: ' + num(last.fps) + ' frames/s, ' + num(last.ctl) + ' control/s, ' + (last.rssi ?? '–') + ' dBm.' + (S.sel ? ' Click the row again to go back to following the most active.' : '');
+}
+
+// ---------------------------------------------------------------- waterfall (data.json)
+const SEQ = { light: ['#f4f8fd', '#cde2fb', '#9ec5f4', '#6da7ec', '#3987e5', '#256abf', '#184f95', '#0d366b'],
+              dark:  ['#1e2633', '#104281', '#1c5cab', '#2a78d6', '#3987e5', '#6da7ec', '#9ec5f4', '#cde2fb'] };
+function isDark() { const t = document.documentElement.dataset.theme; if (t) return t === 'dark'; return matchMedia('(prefers-color-scheme: dark)').matches; }
+const LUTS = {};
+function lut() {
+  const m = isDark() ? 'dark' : 'light'; if (LUTS[m]) return LUTS[m];
+  const c = SEQ[m].map(h => [1, 3, 5].map(i => parseInt(h.slice(i, i + 2), 16))), out = new Uint8ClampedArray(256 * 3);
+  for (let i = 0; i < 256; i++) { const x = i / 255 * (c.length - 1), k = Math.min(c.length - 2, Math.floor(x)), f = x - k; for (let j = 0; j < 3; j++) out[i * 3 + j] = c[k][j] + (c[k + 1][j] - c[k][j]) * f; }
+  return LUTS[m] = out;
+}
+function b64(s) { const b = atob(s), o = new Uint8Array(b.length); for (let i = 0; i < b.length; i++) o[i] = b.charCodeAt(i); return o; }
+function renderGrad() {
+  const c = document.getElementById('wf-grad'), ctx = c.getContext('2d'), img = ctx.createImageData(120, 1), L = lut();
+  for (let x = 0; x < 120; x++) { const k = Math.round(x / 119 * 255) * 3; img.data.set([L[k], L[k + 1], L[k + 2], 255], x * 4); }
+  ctx.putImageData(img, 0, 0);
+}
+function renderWaterfall() {
+  const box = document.getElementById('waterfall'); box.replaceChildren(); renderGrad();
+  if (!H || !H.spans || !H.spans.length || !H.nrows) { box.appendChild(el('div', 'empty', 'No spectrum history yet.')); return; }
+  const tot = H.nrows * H.bin_ms;
+  const spans = H.spans.slice().sort((a, b) => (b.lo <= 2412 && b.hi >= 2462) - (a.lo <= 2412 && a.hi >= 2462) || a.lo - b.lo);
+  for (const sp of spans) {
+    const w = sp.hi - sp.lo, duty = b64(sp.duty), L = lut();
+    const row = el('div', 'wf-row'), Hh = Math.max(90, Math.min(260, w * 2));
+    row.style.height = Hh + 'px';
+    const g = el('div', 'wf-g'); g.appendChild(el('div', 't', sp.lo + '–' + sp.hi + ' MHz'));
+    if (sp.bands.length) g.appendChild(el('div', 'muted', sp.bands.map(b => b.name).join(', ')));
+    const st = w <= 100 ? 20 : w <= 300 ? 50 : 100;
+    for (let f = Math.ceil(sp.lo / st) * st; f <= sp.hi; f += st) { const tk = el('div', 'tk', f); tk.style.top = ((sp.hi - f) / w * 100) + '%'; g.appendChild(tk); }
+    row.appendChild(g);
+    const p = el('div', 'wf-p'), c = document.createElement('canvas');
+    c.width = H.nrows; c.height = w;
+    const ctx = c.getContext('2d'), img = ctx.createImageData(H.nrows, w);
+    for (let y = 0; y < w; y++) for (let x = 0; x < H.nrows; x++) {
+      const d = duty[x * w + (w - 1 - y)], o = (y * H.nrows + x) * 4;
+      if (!d) continue; const k = Math.round(Math.sqrt((d - 1) / 254) * 255) * 3;
+      img.data[o] = L[k]; img.data[o + 1] = L[k + 1]; img.data[o + 2] = L[k + 2]; img.data[o + 3] = 255;
+    }
+    ctx.putImageData(img, 0, 0); p.appendChild(c);
+    for (const m of H.marks) { const ml = el('div', 'ml'); ml.style.left = (m.t / tot * 100) + '%'; p.appendChild(ml); }
+    p.addEventListener('pointermove', ev => {
+      const r = p.getBoundingClientRect(), x = Math.floor((ev.clientX - r.left) / r.width * H.nrows), yy = Math.floor((ev.clientY - r.top) / r.height * w);
+      if (x < 0 || x >= H.nrows || yy < 0 || yy >= w) return hideTip();
+      const f = w - 1 - yy, d = duty[x * w + f];
+      const t = H.t0_wall_ms != null ? hhmmss(H.t0_wall_ms + x * H.bin_ms) : '+' + Math.round(x * H.bin_ms / 1000) + ' s';
+      showTip(ev, d ? pct((d - 1) / 254) + ' busy' : 'not measured', (sp.lo + f) + ' MHz', t);
+    });
+    p.addEventListener('pointerleave', hideTip);
+    row.appendChild(p); box.appendChild(row);
+  }
+  const ax = el('div', 'taxis');
+  if (H.t0_wall_ms != null) {
+    const stepMs = [30, 60, 120, 300, 600, 900, 1800].map(s => s * 1000).find(s => tot / s <= 8) || 3600000;
+    for (let t = Math.ceil(H.t0_wall_ms / stepMs) * stepMs; t <= H.t0_wall_ms + tot; t += stepMs) {
+      const s = el('span', '', hhmmss(t)); s.style.left = ((t - H.t0_wall_ms) / tot * 100) + '%'; ax.appendChild(s);
+    }
+  }
+  box.appendChild(ax);
+  document.getElementById('wf-sub').textContent = 'Busy share per MHz over the last ' + dur(tot / 1000) + ' (' + num(H.bin_ms / 1000) + ' s bins). Time runs left to right, frequency upward. Dashed lines: marks.';
+}
+
+// ---------------------------------------------------------------- render + poll
+function renderAll() {
+  if (!N) return;
+  renderHeader(); renderBoards(); renderKpis(); renderSpectrum(); renderEvents(); renderWifiChannels(); renderTables(); renderDetail();
+}
+const conn = document.getElementById('conn');
+function setConn(cls, text) { conn.replaceChildren(el('span', 'dot ' + cls), el('span', '', text)); }
+async function poll() {
+  try {
+    const r = await fetch('now.json', { cache: 'no-store' });
+    if (!r.ok) throw new Error('HTTP ' + r.status);
+    const d = await r.json();
+    N = d; recordHistory();
+    if (!S.paused) { renderAll(); setConn('good', (d.replay ? 'Replay' : 'Live') + ' · ' + hhmmss(d.now)); }
+  } catch (e) { setConn('critical', 'No connection to sss serve'); }
+  setTimeout(poll, 1000);
+}
+async function pollHistory() {
+  try {
+    const r = await fetch('data.json', { cache: 'no-store' });
+    if (r.ok) { H = await r.json(); if (!S.paused) renderWaterfall(); }
+  } catch (e) { /* the now.json poll reports the connection */ }
+  setTimeout(pollHistory, 5000);
+}
+
+// ---------------------------------------------------------------- controls
+function bindSeg(id, onPick) {
+  const seg = document.getElementById(id);
+  seg.addEventListener('click', ev => {
+    const b = ev.target.closest('button'); if (!b || !b.dataset.v) return;
+    for (const x of seg.querySelectorAll('button')) x.setAttribute('aria-pressed', String(x === b));
+    onPick(b.dataset.v);
+  });
+}
+bindSeg('seg-theme', v => { if (v === 'auto') delete document.documentElement.dataset.theme; else document.documentElement.dataset.theme = v; renderAll(); renderWaterfall(); });
+bindSeg('seg-ev', v => { S.ev = v; renderEvents(); });
+bindSeg('seg-wkind', v => { S.wkind = v; renderTables(); });
+bindSeg('seg-wband', v => { S.wband = v; if (S.wch != null && (S.wch > 14) !== (v === '5') && v !== 'all') S.wch = null; renderWifiChannels(); renderTables(); });
+document.getElementById('wch-chip').addEventListener('click', () => { S.wch = null; renderWifiChannels(); renderTables(); });
+document.getElementById('wifi-q').addEventListener('input', e => { S.wq = e.target.value; renderTables(); });
+document.getElementById('ble-q').addEventListener('input', e => { S.bq = e.target.value; renderTables(); });
+const pauseBtn = document.getElementById('pause');
+pauseBtn.addEventListener('click', () => {
+  S.paused = !S.paused; pauseBtn.setAttribute('aria-pressed', String(S.paused)); pauseBtn.textContent = S.paused ? 'Resume' : 'Pause';
+  if (S.paused) setConn('idle', 'Paused · data still arriving'); else { renderAll(); renderWaterfall(); }
+});
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { renderAll(); renderWaterfall(); });
+let rt = null; addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(() => { renderAll(); renderWaterfall(); }, 200); });
+async function mark(key) {
+  try {
+    const r = await fetch('mark', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ key }) });
+    flash(r.ok ? 'Mark ' + key + ' recorded' : 'Mark failed (HTTP ' + r.status + ')');
+  } catch (e) { flash('Mark failed: ' + e.message); }
+}
+const mb = document.getElementById('markbtns');
+for (const k of '123456') { const b = el('button', 'btn', k); b.title = 'Mark ' + k + ' (or press ' + k + ')'; b.addEventListener('click', () => mark(k)); mb.appendChild(b); }
+document.addEventListener('keydown', ev => {
+  if (ev.ctrlKey || ev.metaKey || ev.altKey || ev.key.length !== 1 || !/[0-9a-z]/i.test(ev.key)) return;
+  const tg = ev.target; if (tg && (tg.tagName === 'INPUT' || tg.tagName === 'TEXTAREA' || tg.isContentEditable)) return;
+  mark(ev.key);
+});
+{ const h = location.hash.slice(1); if (h === 'dark' || h === 'light') { document.documentElement.dataset.theme = h; for (const x of document.querySelectorAll('#seg-theme button')) x.setAttribute('aria-pressed', String(x.dataset.v === h)); } }
+poll(); pollHistory();
+</script>
+</body>
+</html>

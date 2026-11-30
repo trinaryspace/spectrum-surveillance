@@ -43,6 +43,7 @@ BPS_FLOOR = 1000.0          # bytes / s
 DUTY_FLOOR = 0.005
 
 MAX_CREDIT_GAP_NS = 2 * NS  # no listening credited across a silence longer than this
+BROADCAST = "ff:ff:ff:ff:ff:ff"  # the BSSID of probe requests: not a network
 
 # A second in which a Wi-Fi channel is this busy, and this many times its own baseline, is left out
 # of the Bluetooth-gap measure: a strong nearby Wi-Fi transmitter (a phone uploading next to the
@@ -475,6 +476,64 @@ class Activity:
         bt, n = self._bt_gap(duty, db_ref)
         return bt, n, masked, (max(chs, key=chs.get) if chs else None)
 
+    # ------------------------------------------------------------ public views for the dashboard
+
+    def spec_window(self, now_ns: int | None = None):
+        """(duty, db, peak) per MHz from F_LO_MHZ over the window, NaN where not measured; or None."""
+        return self._spec_window(self.now_ns if now_ns is None else now_ns)
+
+    def last_second(self, now_ns: int | None = None) -> np.ndarray | None:
+        """Per-MHz duty of the newest complete bucket (NaN where not measured), or None."""
+        now_ns = self.now_ns if now_ns is None else now_ns
+        b = self.sb.get(self._bucket_key(now_ns) - 1)
+        if b is None:
+            return None
+        with np.errstate(invalid="ignore", divide="ignore"):
+            return np.where(b.cnt > 0, b.duty / b.cnt, np.nan)
+
+    def channel_window(self, now_ns: int | None = None) -> dict[int, dict]:
+        """Per tuned Wi-Fi channel over the window: seconds listened, frames (n), data frames (nd),
+        control frames (nc), and per transmitter [n, nd, nc, rssi_max]. 2.4 GHz channels overlap,
+        so a transmitter is also heard while the board is tuned to its neighbours."""
+        now_ns = self.now_ns if now_ns is None else now_ns
+        if self.wifi_boards:
+            self._credit(now_ns)
+        out: dict[int, dict] = {}
+
+        def get(ch):
+            c = out.get(ch)
+            if c is None:
+                c = out[ch] = {"listen_s": 0.0, "n": 0, "nd": 0, "nc": 0, "tx": {}}
+            return c
+        for b in self._in_window(self.wb, now_ns):
+            for ch, ns in b.listen.items():
+                get(ch)["listen_s"] += ns / NS
+            for addr, chs in b.tx.items():
+                for ch, acc in chs.items():
+                    c = get(ch)
+                    c["n"] += acc[0]
+                    c["nd"] += acc[1]
+                    t = c["tx"].setdefault(addr, [0, 0, 0, -127])
+                    t[0] += acc[0]
+                    t[1] += acc[1]
+                    t[3] = max(t[3], acc[4])
+            for addr, chs in b.ctl.items():
+                for ch, v in chs.items():
+                    c = get(ch)
+                    c["nc"] += v
+                    c["tx"].setdefault(addr, [0, 0, 0, -127])[2] += v
+        return out
+
+    def surge_channel(self, duty: np.ndarray) -> int | None:
+        """The Wi-Fi channel surging in a per-MHz duty array (see SURGE_*), or None."""
+        return self._surge_ch(duty)
+
+    def band(self, duty: np.ndarray, lo: int, hi: int) -> tuple[float | None, float | None]:
+        """(mean duty of `duty` over [lo, hi) MHz, the same over the baseline)."""
+        sl = self._idx(max(lo, F_LO_MHZ), min(hi, F_HI_MHZ))
+        base = _nanmean(self.base_duty[sl]) if self.base_duty is not None else None
+        return _nanmean(duty[sl]), base
+
     # ------------------------------------------------------------ snapshots (baselines)
 
     def _snapshot(self, t_ns: int) -> None:
@@ -520,10 +579,12 @@ class Activity:
             if s is None:
                 return addr, True
             return ("(hidden)" if is_hidden_ssid(s) else s), True
-        if tx.bssid not in (ZERO_MAC, addr):
+        if tx.bssid not in (ZERO_MAC, addr, BROADCAST):
             s = self.ssids.get(tx.bssid)
             name = s if s and not is_hidden_ssid(s) else tx.bssid
             return f"client of {name}", False
+        if "Q" in tx.kinds:
+            return "probing device", False
         return addr, False
 
     def wifi_rows(self, now_ns: int | None = None, min_listen_s: float = 0.1) -> list[WifiActivity]:

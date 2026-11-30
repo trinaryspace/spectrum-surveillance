@@ -142,4 +142,29 @@ def discover(timeout: float = 2.5, all_ports: bool = False) -> dict[str, BoardIn
                 found[f"{info.rx_id}@{info.serial_number or info.device}"] = info
             else:
                 found[info.rx_id] = info
-    return found
+    return assign_cell_roles(found)
+
+
+# Two S3 boards: cell-hi is the analyzer (n41 survey, 2.4 GHz band, any --cell-scan), cell-lo the PCS
+# uplink watcher (sss.startup.WATCH_DEFAULT). Both boot as cell-hi and ROLE is kept in RAM only.
+CELL_ANALYZER, CELL_WATCHER = "cell-hi", "cell-lo"
+
+
+def assign_cell_roles(found: dict[str, BoardInfo]) -> dict[str, BoardInfo]:
+    """Key the first two S3 boards as cell-hi and cell-lo, whatever they call themselves.
+
+    A board that already reports cell-lo stays the watcher; otherwise the one with the higher USB serial
+    number is, so the same physical board gets the same job on every run. BoardInfo.rx_id keeps what the
+    board reported: where it differs from the key, sss.startup sends ROLE. Further cell boards keep a
+    serial-suffixed key."""
+    cells = [k for k in found if k.startswith("cell")]
+    if len(cells) < 2:
+        return found
+    cells.sort(key=lambda k: (found[k].rx_id == CELL_WATCHER, found[k].serial_number or found[k].device))
+    out = {k: v for k, v in found.items() if k not in cells}
+    out[CELL_ANALYZER] = found[cells[0]]
+    out[CELL_WATCHER] = found[cells[1]]
+    for k in cells[2:]:
+        i = found[k]
+        out[f"{i.rx_id}@{i.serial_number or i.device}"] = i
+    return out

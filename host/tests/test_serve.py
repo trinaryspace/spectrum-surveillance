@@ -31,7 +31,14 @@ def test_live_server_with_fake_boards(tmp_path):
     try:
         srv.pump(2.5)
         status, body = _get(srv.url)
+        assert status == 200 and b"Spectrum Surveillance" in body and b"now.json" in body
+        status, body = _get(srv.url + "history")
         assert status == 200 and b"const MODE = 'live'" in body
+        status, body = _get(srv.url + "now.json")
+        now = json.loads(body)
+        assert status == 200 and {b["rx_id"] for b in now["boards"]} == {"wifi", "ble"}
+        assert all(b["state"] == "ok" and b["lps"] > 0 for b in now["boards"])
+        assert now["wifi"] and now["ble"] and now["counts"]["ble"] > 0
         status, body = _get(srv.url + "data.json")
         d = json.loads(body)
         assert status == 200 and d["nrows"] >= 2 and d["wifi"] and d["ble"]
@@ -43,6 +50,8 @@ def test_live_server_with_fake_boards(tmp_path):
         srv.pump(0.3)
         d = json.loads(_get(srv.url + "data.json")[1])
         assert [m["key"] for m in d["marks"]] == ["1"]
+        now = json.loads(_get(srv.url + "now.json")[1])
+        assert any(e["kind"] == "mark" and e["title"] == "Mark 1" for e in now["events"])
     finally:
         srv.stop()
     metas = [line for _, rx, line in read_recording(rec.path, include_meta=True) if rx == "#"]
@@ -72,3 +81,29 @@ def test_second_server_on_same_port_is_refused():
             LiveServer({}, None, host="127.0.0.1", port=port)
     finally:
         a.httpd.server_close()
+
+
+def test_replay_feeds_the_dashboard(tmp_path):
+    from sss.serve import ReplayFeed
+    rec = Recorder(data_dir=tmp_path)
+    rec.meta("board rx_id=wifi port=COM9 serial=X fw=1.2.3 mac=aa")
+    for i in range(20):
+        rec.write(1_000_000_000 + i * 50_000_000, "wifi", f"W,{i * 50000},6,-40,-41,3,-95,D,aa:bb:cc:dd:ee:01,02:00:00:00:00:01,3,1500,n,0")
+    rec.meta("mark 7 12:00:00")
+    rec.close()
+    feed = ReplayFeed(rec.path, speed=20)
+    assert set(feed.infos) == {"wifi"} and feed.infos["wifi"].fw_version == "1.2.3"
+    srv = LiveServer(feed.sources(), None, host="127.0.0.1", port=0, clock=feed.now, name="replay")
+    srv.start()
+    try:
+        for _ in range(20):
+            srv.pump(0.1)
+            if feed.done:
+                break
+        srv.pump(0.2)
+        now = srv.now_snapshot()
+        assert now["replay"] and now["lines"] == 20
+        assert any(e["kind"] == "mark" and e["title"] == "Mark 7" for e in now["events"])
+        assert [b["rx_id"] for b in now["boards"]] == ["wifi"]
+    finally:
+        srv.stop()
