@@ -20,6 +20,7 @@ dev = ["pytest"]
 
 [project.scripts]
 sss = "sss.cli:main"
+sss-lab = "sss_lab.cli:main"
 
 [tool.setuptools.packages.find]
 include = ["sss*"]
