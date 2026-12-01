@@ -1,22 +1,17 @@
-# sss_lab: experimental controller
+# sss_lab: experimental bearing-aware controller
 
-A side project: can the receivers find activity better if the host tasks them from what they hear,
-instead of leaving them on fixed jobs? Nothing here is proven yet.
+A side project: can the receivers find activity better if the host tasks them from what they hear, and
+where they hear it, instead of leaving them on fixed jobs? Nothing here is proven yet.
 
 **Kept apart from `sss` on purpose.** `sss_lab` imports `sss` (the live state, the server, the start-up)
 and never changes it, and `sss` never imports `sss_lab`. `sss serve` / `sss monitor` behave exactly as
 before. Delete this folder, the `sss-lab` line in `pyproject.toml` and `tests/lab/` to remove it.
 
+**Everything is bearing-aware, and nothing is decided without a bearing.** Every record is placed at the
+direction the antenna pointed when it was captured; triggers compare each direction with its own usual
+level; tasks hold for whole revolutions; results report directions.
+
 ## Commands
-
-```bash
-sss-lab eval ../data/<recording>.sss.zst --watcher cell-hi
-```
-
-What the rules would have done over a recording, as fast as the pipeline goes (about 10x real time on
-a desktop; the Pi will be slower). Always a dry run. `--watcher cell-hi` lets the uplink rule run on a
-recording made with one S3 that scanned the PCS uplink; with two S3s, leave it out (it watches
-`cell-lo`). `--verbose` also prints tasks skipped for budget.
 
 ```bash
 sss-lab serve --dry-run
@@ -25,52 +20,89 @@ sss-lab serve --dry-run
 `sss serve` plus the controller: every `sss serve` option works (same boards, start-up, page and
 recording). `--dry-run` decides and logs but sends nothing; drop it to let the controller command the
 boards. `--replay FILE --speed 10` runs it over a recording (always dry). Decisions print in the console
-and go into the recording as `lab start|end|result|skip ...` metadata lines; commands it sends show in
-the page's "sent" list marked `(lab)`.
+with their bearing (`@123`) and go into the recording as `lab start|end|result|skip|info ...` lines; the
+commands it sends show in the page's "sent" list marked `(lab)`. On exit it prints, and records, the
+busiest transmitters with their bearings.
 
-Shared options: `--rules uplink-dwell,wifi-cue` (default both), `--dwell-hold 20`, `--cue-hold 8`.
+```bash
+sss-lab eval ../data/<recording>.sss.zst --bearing sim:6 --watcher cell-hi
+```
+
+What the rules would have done over a recording, as fast as the pipeline goes (about 10x real time on a
+desktop; the Pi will be slower). Always a dry run. `--watcher cell-hi` lets the uplink rule run on a
+recording made with one S3. `--verbose` also prints tasks skipped for budget.
+
+### Bearing
+
+| `--bearing` | Use |
+| --- | --- |
+| `encoder` (default) | The base board's `A,t_us,count,index_count` records. Assumed contract (the base firmware isn't written yet): `count` runs 0..cpr-1 and resets at the index pulse, `index_count` adds one per revolution. `--encoder-cpr 4096`, `--north DEG` (added so 0 is north). `serve` refuses to start without a `base` board |
+| `fixed:DEG` | The bench: the antenna isn't turning. Triggers still work (per 2 s slice of time), no bearings come out of results |
+| `sim:RPM[:OFFSET]` | A steady simulated rotation, to exercise the rotating behaviour without the base board. On recordings from a still antenna its bearings are meaningless, which makes it a good negative test: nothing should come out "trusted" |
+
+Board records are timed by when they were captured: each board's `T` heartbeats map its clock onto
+the Pi's (`sss.clock.ClockFit`), so USB delivery jitter doesn't smear bearings. Encoder samples are
+interpolated, and extrapolated at most 0.5 s.
+
+### Rule options
+
+`--rules uplink-dwell,wifi-cue` (default both), `--dwell-hold 20 --dwell-revs 2` (a dwell lasts the
+longer of the two), `--cue-hold 8 --cue-revs 1`.
 
 ## How it works
 
-`controller.py`: rules read the live state once a second and propose a **task**: a board, start
-commands, a hold time, and end commands that undo them. The **scheduler** runs a proposal only if:
+```
+board line -> capture time -> bearing -> BearingMap   (S3 busy level per direction sector and 5 MHz block)
+                                      -> Profiles     (Wi-Fi / BLE signal strength against bearing)
+                                      -> the running task's records, each with its bearing
+once a second: rules read the Context -> proposals -> Scheduler -> start ... hold ... undo -> result
+```
 
-- the board has no task running (one task per board),
-- the same rule and key (channel, band) isn't cooling down after its last task,
-- the board has had fewer than 6 tasks in the last 10 minutes.
-
-When the hold time ends, or the program stops (Ctrl-C included), the end commands put the board back
-to its start-up job. A task can keep its board's records of given types (`P` for a dwell, `W` for Wi-Fi)
-and the rule turns them into a result line.
-
-`rules.py`:
+- `bearing.py`: the bearing sources, and `Clocks` (capture time on the Pi's clock).
+- `sky.py`:
+  - `BearingMap`: 12 sectors of 30 deg. Each pass of the beam over a sector ("visit") gives one busy value
+    per 5 MHz block. "Now" is the newest visit, "usual" the median of that sector's older visits
+    (at least 6), so a router at 90 deg doesn't raise the bar for a phone at 250 deg.
+  - `Profiles`: signal strength against bearing for every Wi-Fi transmitter and BLE device (last 3 min).
+  - `estimate()`: the bearing from (bearing, level) samples: the loudest 10 deg bin refined by its
+    neighbours, its contrast over the rest of the circle and the coverage. A level that changes over time
+    also makes one direction look loud, so a bearing is only **trusted** when coverage >= 50 %, contrast
+    >= 3 dB, and the revolutions agree: each revolution on its own (most within 30 deg), or for sparse
+    records (the hopping Wi-Fi board) even against odd revolutions.
+- `controller.py`: `Context` (what rules read, and `hold()`: at least N revolutions), the `Scheduler`
+  (one task per board, cooldown per rule and key, 6 tasks per board per 10 min, always undo), and the
+  `Controller` (feeds every line through the above; decides nothing until it has a bearing).
+- `rules.py`:
 
 | Rule | Trigger | Task | Result |
 | --- | --- | --- | --- |
-| `uplink-dwell` | A 5 MHz piece of 1850-1915 MHz on the watcher (`cell-lo`) is >= 2% busy and >= 3x its own usual level (after ~30 s of baseline). Needs two S3s | `DWELL,<f>,20,20` on `cell-lo`, centred on that piece (kept inside the band), then `DWELL,off`. The analyzer keeps scanning | call / data / idle per 2 s window from `sss.dwell`, and the majority |
-| `wifi-cue` | The dashboard's 2.4 GHz surge event (S3 sees a channel >= 30% busy and >= 3x usual) | `CH,<n>` on the Wi-Fi C5 for 8 s, then back to the start-up hopping (`AHOP,100,1000,ALL`, or your `--ahop` / `--hop`). Off with `--wifi-ch` | the top 3 transmitters heard on that channel, frames/s and RSSI |
+| `uplink-dwell` | In one sector, a 5 MHz piece of 1850-1915 MHz is >= 2 % busy and >= 3x that sector's usual. Needs two S3s | `DWELL` on the watcher (`cell-lo`) centred on that piece, for the longer of 20 s and 2 revolutions, then `DWELL,off`. The analyzer keeps scanning | The dwell's power against bearing gives the phone's direction; only the captures taken while facing it (within half the 60 deg beam) are labelled call / data / idle by `sss.dwell` |
+| `wifi-cue` | In one sector, a 2.4 GHz Wi-Fi channel is >= 30 % busy and >= 3x that sector's usual | `CH,<n>` on the Wi-Fi C5 for the longer of 8 s and 1 revolution, then back to the start-up hopping. Off with `--wifi-ch` | The top 3 transmitters on that channel: frames/s, peak RSSI and the direction each is loudest in |
 
-## First results (dry runs over the 2026-11-27/28 bench recordings, one S3, `--watcher cell-hi`)
+## Results so far
 
-- `20261127-191404` (the labelled run): the uplink rule fired twice, at 19:18:11 (after mark 2) and
-  19:20:59 (2 s after mark 5). Check those against what the marks meant.
-- `20261128-124403`: five uplink dwells in 6 minutes, pieces at 1850-1855, 1875-1880 and 1905-1910 MHz,
-  7-29x their usual level. Unknown whether these were real phones.
-- `20261128-000156` and `-123158`: the Wi-Fi cue fired on channel 8 surges and named the NETGEAR router
-  and its client at 300+ frames/s during the big one. A few cues on weak channels (6, 9, 13) heard only
-  -90 dBm devices or nothing: the surge threshold may be too low for those, or the source isn't Wi-Fi.
+Dry runs over the 2026-11-27/28 bench recordings (one S3, antenna not turning):
 
-In a dry run the boards weren't moved, so the Wi-Fi results are only what the hopping board happened to
-hear, and dwells return no captures. Real results need `sss-lab serve` without `--dry-run`.
+- Before the bearing work (one global baseline), the uplink rule fired right after marks 2 and 5 of the
+  labelled run `20261127-191404`, and the Wi-Fi cue named the NETGEAR router and its client on the big
+  channel 8 surge.
+- With `--bearing sim:6` over `20261128-124403` the rules still fire (now per sector), and every
+  transmitter comes out "bearing unclear": correct, since the real antenna wasn't turning. Before the
+  revolution cross-check a few showed false bearings at +5 to +8 dB from levels that changed over time.
+
+Not yet seen: a real rotating antenna. That's the first real test: walk a phone or a beacon to a known
+bearing and check `estimate()` finds it.
 
 ## Not done / ideas
 
-- Not run against real boards yet (needs the second S3 for `uplink-dwell`).
-- Labelled ground truth: record a session with marks (phone call, upload, idle) and score each rule's
-  triggers against the marks in `eval`, instead of reading the log by eye.
-- `clip-guard`: lower the ISM gain when full-scale peaks rise mid-run, raise it again later.
-- Adaptive analyzer scan: revisit hot 40 MHz steps more often than cold ones (an AHOP for the S3).
-- Fusion: link an uplink burst to a BLE / Wi-Fi device that appears at the same moment.
-- Once bearings exist: slow the rotation over a bearing with activity.
-- `eval` speed is the existing live pipeline (`sss.live` / `sss.activity`, ~93% of the time), not this
-  package.
+- The base board firmware (the `A` record contract above is a proposal).
+- Beamwidth (60 deg), sector size (30 deg) and the 3 dB contrast are guesses until the antenna pattern is
+  measured on the turntable.
+- A stare task for the base board: slow or stop the rotation on a bearing with activity (needs a base
+  command interface).
+- Sector dwells: dwell only while the beam crosses the target, scan the rest of the turn.
+- Labelled ground truth: score each rule's triggers against marks in `eval`.
+- `clip-guard` (lower the ISM gain when full-scale peaks rise), an adaptive analyzer scan, fusion of an
+  uplink burst with a BLE / Wi-Fi device seen at the same bearing at the same moment.
+- A lab page with a polar view (the dashboard is `sss` code, left alone).
+- `eval` speed is the existing live pipeline (`sss.live` / `sss.activity`), not this package.

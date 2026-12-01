@@ -1,10 +1,14 @@
-"""The task loop: rules propose short tasks for a board, the scheduler decides which run.
+"""The task loop, bearing-aware throughout.
 
-    rules propose ──> Scheduler.offer ──> start commands ... hold_s ... end commands ──> rule.finish
-                         │ one task per board, cooldown per (rule, key), budget per board
+    board line ──> capture time (Clocks) ──> bearing then ──> BearingMap (S3 busy per direction)
+                                                         └──> Profiles (Wi-Fi / BLE level vs bearing)
+                                                         └──> the running task's records, with bearing
+    once a second: rules read the Context ──> proposals ──> Scheduler ──> start ... hold ... undo ──> result
 
-Every task ends by putting its board back the way the start-up left it (Proposal.end), on its timer, or
-when the program stops. Rules only read the live state; only the scheduler sends.
+Rules propose short tasks (a board, start commands, a hold, undo commands, the direction it's about);
+the scheduler allows one task per board, a cooldown per (rule, key), a budget per board, and always puts
+the board back (on its timer or when the program stops). Rules only read; only the scheduler sends.
+Nothing runs without a bearing.
 """
 from __future__ import annotations
 
@@ -12,18 +16,42 @@ from collections import deque
 from dataclasses import dataclass, field
 from typing import Callable, Protocol
 
+from sss.proto import BleAdv, IsmBins, WifiTx, parse
+
+from .bearing import BearingSource, Clocks
+from .sky import BearingMap, Profiles
+
 NS = 1_000_000_000
+
+
+@dataclass
+class Context:
+    """Everything a rule may read."""
+    live: object                          # sss.live.LiveState (boards, events, baselines)
+    bearing: BearingSource
+    sky: BearingMap = field(default_factory=BearingMap)
+    profiles: Profiles = field(default_factory=Profiles)
+    clocks: Clocks = field(default_factory=Clocks)
+
+    def rev_s(self) -> float | None:
+        return self.bearing.rev_s()
+
+    def hold(self, hold_s: float, revs: float, max_s: float = 120.0) -> float:
+        """At least `revs` revolutions, so the beam crosses every direction during the task."""
+        r = self.rev_s()
+        return min(max_s, hold_s if r is None else max(hold_s, revs * r))
 
 
 @dataclass
 class Proposal:
     rule: str
     board: str
-    key: str                              # what it's about (a channel, a band piece): cooldowns are per key
+    key: str                              # what it's about (a channel, a band): cooldowns are per key
     start: list[tuple]                    # commands, each (cmd, *args)
     end: list[tuple]                      # commands that undo `start`
     hold_s: float
     reason: str
+    bearing: float | None = None          # the direction the trigger came from
     cooldown_s: float = 60.0
     collect: tuple[str, ...] = ()         # record types (line prefixes like "P,") the task keeps from its board
 
@@ -34,7 +62,7 @@ class Task:
     p: Proposal
     start_ns: int
     end_ns: int
-    lines: list = field(default_factory=list)    # (host_ns, rx_id, line) of the collected types
+    lines: list = field(default_factory=list)    # (capture_ns, rx_id, line, bearing, revolution) of the collected types
     result: str | None = None
 
 
@@ -42,18 +70,23 @@ class Task:
 class Decision:
     """One line of what the controller did (or would have done, dry run)."""
     t_ns: int
-    what: str                             # start | end | skip | result
+    what: str                             # start | end | skip | result | info
     rule: str
     board: str
     text: str
+    bearing: float | None = None
 
 
 class Rule(Protocol):
     name: str
 
-    def propose(self, now_ns: int, live, boards: set[str]) -> list[Proposal]: ...
+    def propose(self, now_ns: int, ctx: Context, boards: set[str]) -> list[Proposal]: ...
 
-    def finish(self, task: Task, now_ns: int, live) -> str | None: ...
+    def finish(self, task: Task, now_ns: int, ctx: Context) -> str | None: ...
+
+
+def _cmds(cmds: list[tuple]) -> str:
+    return "; ".join(",".join(str(x) for x in c) for c in cmds)
 
 
 class Scheduler:
@@ -80,7 +113,7 @@ class Scheduler:
         k = (p.rule, p.key, why)
         if now_ns - self.skipped.get(k, -10 ** 18) >= 30 * NS:
             self.skipped[k] = now_ns
-            self.log(Decision(now_ns, "skip", p.rule, p.board, f"{p.key}: {why}"))
+            self.log(Decision(now_ns, "skip", p.rule, p.board, f"{p.key}: {why}", p.bearing))
 
     def offer(self, p: Proposal, now_ns: int) -> Task | None:
         if p.board in self.active:
@@ -98,8 +131,8 @@ class Scheduler:
         recent.append(now_ns)
         self.active[p.board] = t
         self._send_all(p.board, p.start)
-        cmds = "; ".join(",".join(str(x) for x in c) for c in p.start)
-        self.log(Decision(now_ns, "start", p.rule, p.board, f"#{t.id} {p.reason} -> {cmds} for {p.hold_s:g} s"))
+        self.log(Decision(now_ns, "start", p.rule, p.board,
+                          f"#{t.id} {p.reason} -> {_cmds(p.start)} for {p.hold_s:.0f} s", p.bearing))
         return t
 
     def due(self, now_ns: int) -> list[Task]:
@@ -111,51 +144,95 @@ class Scheduler:
         del self.active[t.p.board]
         self._send_all(t.p.board, t.p.end)
         self.cool_until[(t.p.rule, t.p.key)] = now_ns + int(t.p.cooldown_s * NS)
-        cmds = "; ".join(",".join(str(x) for x in c) for c in t.p.end)
-        self.log(Decision(now_ns, "end", t.p.rule, t.p.board, f"#{t.id} {why} -> {cmds or 'nothing to undo'}"))
+        self.log(Decision(now_ns, "end", t.p.rule, t.p.board,
+                          f"#{t.id} {why} -> {_cmds(t.p.end) or 'nothing to undo'}", t.p.bearing))
 
 
 class Controller:
-    """Runs the rules every `every_s` and keeps the scheduler's tasks moving. Feed it every board line
-    (`on_line`) so tasks can collect what they asked for, and call `tick` often."""
+    """Feed it every board line (`on_line`) and call `tick` often."""
 
-    def __init__(self, rules: list, scheduler: Scheduler, every_s: float = 1.0):
+    def __init__(self, rules: list, scheduler: Scheduler, ctx: Context, every_s: float = 1.0):
         self.rules = {r.name: r for r in rules}
         self.sched = scheduler
+        self.ctx = ctx
         self.every_ns = int(every_s * NS)
         self.next_ns: int | None = None
+        self.had_bearing = False
+        self.lines_without_bearing = 0
 
     def on_line(self, host_ns: int, rx_id: str, line: str) -> None:
-        t = self.sched.active.get(rx_id)
-        if t is not None and t.p.collect and line.startswith(t.p.collect):
-            t.lines.append((host_ns, rx_id, line))
+        rec = parse(line)
+        if rec is None:
+            return
+        ctx = self.ctx
+        t = ctx.clocks.host_time(rx_id, rec, host_ns)
+        ctx.bearing.feed(rx_id, rec, t)
+        b = ctx.bearing.bearing_at(t)
+        if b is None:
+            self.lines_without_bearing += 1
+            return
+        u = ctx.bearing.unwrapped_at(t)
+        rev = int(u // 360) if u is not None and ctx.bearing.rev_s() else None
+        if isinstance(rec, IsmBins):
+            ctx.sky.feed(rec, b, u, t, ctx.bearing.rev_s())
+        elif isinstance(rec, WifiTx):
+            ctx.profiles.add(rec.addr2, rec.rssi_max, b, t, "wifi", rev)
+        elif isinstance(rec, BleAdv):
+            ctx.profiles.add(rec.addr, rec.rssi, b, t, "ble", rev)
+        task = self.sched.active.get(rx_id)
+        if task is not None and task.p.collect and line.startswith(task.p.collect):
+            task.lines.append((t, rx_id, line, b, rev))
 
-    def boards(self, live) -> set[str]:
-        return set(live.boards)
-
-    def tick(self, now_ns: int, live) -> None:
+    def tick(self, now_ns: int) -> None:
+        live = self.ctx.live
         for t in self.sched.due(now_ns):
-            self._finish(t, now_ns, live, "done")
+            self._finish(t, now_ns, "done")
         if self.next_ns is not None and now_ns < self.next_ns:
             return
         self.next_ns = now_ns + self.every_ns
-        boards = self.boards(live)
+        self.ctx.sky.tick(now_ns)
+        b = self.ctx.bearing.bearing_at(now_ns)
+        if b is None:
+            return                         # nothing is decided without knowing where the antenna points
+        if not self.had_bearing:
+            self.had_bearing = True
+            r = self.ctx.rev_s()
+            self.sched.log(Decision(now_ns, "info", "bearing", "-",
+                                    f"{self.ctx.bearing.describe()}; "
+                                    + (f"{r:.1f} s per revolution" if r else "not turning"), b))
+        boards = set(live.boards)
         for rule in self.rules.values():
-            for p in rule.propose(now_ns, live, boards):
+            for p in rule.propose(now_ns, self.ctx, boards):
                 if p.board in boards:
                     self.sched.offer(p, now_ns)
 
-    def _finish(self, t: Task, now_ns: int, live, why: str) -> None:
+    def _finish(self, t: Task, now_ns: int, why: str) -> None:
         self.sched.end(t, now_ns, why)
         rule = self.rules.get(t.p.rule)
         if rule is not None:
-            t.result = rule.finish(t, now_ns, live)
+            t.result = rule.finish(t, now_ns, self.ctx)
             if t.result and self.sched.dry_run:
                 t.result += " (dry run: the board wasn't moved)"
             if t.result:
-                self.sched.log(Decision(now_ns, "result", t.p.rule, t.p.board, f"#{t.id} {t.result}"))
+                self.sched.log(Decision(now_ns, "result", t.p.rule, t.p.board, f"#{t.id} {t.result}", t.p.bearing))
 
-    def stop(self, now_ns: int, live) -> None:
+    def stop(self, now_ns: int) -> None:
         """End every running task (its board goes back to normal) before the program exits."""
         for t in list(self.sched.active.values()):
-            self._finish(t, now_ns, live, "stopped")
+            self._finish(t, now_ns, "stopped")
+
+    def bearing_table(self, n: int = 12) -> list[str]:
+        """The busiest transmitters with the direction they're loudest in."""
+        live, prof = self.ctx.live, self.ctx.profiles
+        out = []
+        for addr, cnt in prof.busiest(n):
+            e = prof.estimate(addr)
+            if e is None:
+                continue
+            kind = prof.kind.get(addr, "?")
+            label = ""
+            if kind == "wifi" and hasattr(live, "act"):
+                lab, _ = live.act.label(addr)
+                label = "" if lab == addr else f" {lab}"
+            out.append(f"{kind:<4} {addr}{label}: peak {e.peak_db:.0f} dBm, {e.text()} [{cnt} records]")
+        return out
