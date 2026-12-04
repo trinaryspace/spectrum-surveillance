@@ -22,5 +22,6 @@ target_sources(app PRIVATE
   src/main.c
   src/dsp.c
   src/proto.c)
+target_sources_ifdef(CONFIG_APP_TX app PRIVATE src/tx.c)
 # The spectrum code is the hot path: contraction on, as apps/osmosdr does for its DSP.
 set_source_files_properties(src/dsp.c PROPERTIES COMPILE_OPTIONS "-O3;-ffp-contract=fast")

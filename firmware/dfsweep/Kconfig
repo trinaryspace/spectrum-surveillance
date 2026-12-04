@@ -160,6 +160,67 @@ config APP_CYCLE_MIN_MS
 	range 0 10000
 	default 0
 
+config APP_TX
+	bool "Band-locked transmit (TX and TXW commands)"
+	default y
+	depends on ESP_SDR_RFTEST
+	help
+	  TX loops a tone, chirp, noise or uploaded (TXW) waveform through
+	  the TX DAC at 80 MS/s, in the 2.4 GHz ISM band only: the waveform,
+	  its IQ image and the LO leakage must all fall within
+	  2400-2483.5 MHz less APP_TX_GUARD_KHZ, or the command is refused.
+	  Starts at the weakest power step unless told otherwise. Set to n
+	  for an image that cannot transmit. Needs librftest
+	  (CONFIG_ESP_SDR_RFTEST): without it the PHY never turns TX on.
+
+if APP_TX
+
+config APP_TX_GUARD_KHZ
+	int "Guard inside each ISM band edge (kHz)"
+	range 0 10000
+	default 500
+
+config APP_TX_MAX_OFFSET_KHZ
+	int "Largest baseband offset from the LO (kHz)"
+	range 1000 30000
+	default 20000
+	help
+	  Keeps the DAC's images (at the offset +- 80 MHz) at least 60 MHz
+	  from the LO, deep in the analog filter's stop band.
+
+config APP_TX_MAX_MS
+	int "Longest transmission one TX command may ask for (ms)"
+	range 100 600000
+	default 60000
+
+config APP_TX_POWER_MAX
+	int "Strongest power step TX accepts"
+	range 0 17
+	default 17
+	help
+	  Steps of the vendor PHY's TX power ladder, 0 the weakest (the
+	  default when a command gives none) to 17 the strongest. Relative,
+	  not dBm: measure the chain before radiating.
+
+config APP_TX_AMP
+	int "Digital peak amplitude of tone, chirp and noise (of 511)"
+	range 1 511
+	default 400
+	help
+	  The TX baseband compresses near 511.
+
+config APP_TX_CUSTOM_MAX
+	int "Longest uploaded waveform (samples, power of two)"
+	range 256 4096
+	default 4096
+
+config APP_TX_OOB_DBC
+	int "Uploaded waveform: power beyond the band lock at least this far below the total (dB)"
+	range 10 80
+	default 30
+
+endif # APP_TX
+
 config APP_TX_RING_SIZE
 	int "Record output buffer in bytes"
 	default 8192

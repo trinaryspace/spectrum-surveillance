@@ -94,6 +94,30 @@ it runs the PC sees the CDC-ACM port and esptool cannot reset the board by itsel
    port disappears and a USB-Serial-JTAG port appears, on which `west flash` resets the chip
    normally.
 
+Since 0.3.1 `USJ` first takes the device off the bus for 200 ms, so a host behind a hub (the
+Pi) sees the CDC-ACM port go and enumerates the USB-Serial-JTAG port, about 0.8 s after the
+`ACK`. Before 0.3.1 the Pi never noticed the switch: the CDC-ACM port stalled every request
+("Broken pipe") until `sudo usbreset <bus>/<dev>` re-enumerated it. Remote flash from the Pi
+(bench, 2026-12-03: about 9 s per board, write to back as dfsweep):
+
+```
+# on the Pi; SER is the board's USB serial, e.g. 1CDBD45B0B60, and the USB-Serial-JTAG
+# port is named after the same digits as a MAC, 1C:DB:D4:5B:0B:60
+sss send SER USJ --port /dev/serial/by-id/usb-Zephyr_Project_ESP-SDR_dfsweep_SER-if00
+python -m esptool --chip esp32s3 -p /dev/serial/by-id/usb-Espressif_USB_JTAG_serial_debug_unit_MAC-if00 \
+  -b 921600 write-flash 0x0 zephyr.bin
+```
+
+esptool resets the board into the new image; it is back as dfsweep about 1.5 s later. Run
+esptool as `python -m esptool`: in a venv the `esptool` launcher can import its own
+`esptool.py` script instead of the package. The board's output stays off until a line arrives
+on a freshly opened port, so the reply to that first line is lost: `sss send` above prints no
+`ACK`, but the `USJ` still runs. Send `PING` first when the reply matters, as `sss txload` does.
+
+The Pi must be on its own supply (5 V, 3 A). Powered from a PC's USB port with the boards on it,
+it logged undervoltage, enumerated the boards after a reset only partly (descriptor reads timing
+out) and rebooted when a hub reset powered all of them up at once.
+
 The records port is the CDC-ACM port (VID:PID 2fe3:0005, product "ESP-SDR dfsweep", like the
 esp-sdr apps). Logs and `printk` go to UART0 (D6 = TX, D7 = RX, 115200 8N1), never to the
 records port.
@@ -101,7 +125,8 @@ records port.
 ## Commands
 
 Lines as in `docs/protocol.md`; every command answers `ACK` or `ERR`. `ERR` reasons: `unknown`,
-`args`, `busy` (job queue full), `full` (carrier list), `notsup`, `range`, `noradio`.
+`args`, `busy` (job queue full), `full` (carrier list), `notsup`, `range`, `noradio`; `TX` adds
+`band`, `oob`, `empty`, `tune`, `begin`, `start`.
 
 | Command | Effect | Answer |
 | --- | --- | --- |
@@ -119,6 +144,8 @@ Lines as in `docs/protocol.md`; every command answers `ACK` or `ERR`. `ERR` reas
 | `GAIN,<idx\|auto>` | Fixed receive gain index (0 to the PHY's max) or the AGC; applied between two steps | `ACK,GAIN,<idx\|auto>`, `ERR,GAIN,notsup` without librftest, `ERR,GAIN,range` |
 | `DUTY,<auto\|dbfs>` | Duty threshold: tracked noise floor + 6 dB (default), or a fixed level per 1 MHz bin in dBFS (-150 to 10) | `ACK,DUTY,...` |
 | `USJ` | Hand the USB port to the USB-Serial-JTAG (for esptool) until the next reset | `ACK,USJ` |
+| `TX,<mode>,...` / `TX,off` | Transmit in the 2.4 GHz ISM band only (0.3+), see [Transmit](#transmit) | `ACK,TX,<mode>,...` when it starts, `ACK,TX,off,<ms>` when it ends |
+| `TXW,<index>,<hex>` | Upload part of a custom waveform (0.3+), see [Transmit](#transmit) | `ACK,TXW,<index>,<count>` |
 
 The default carrier list is `1962500:65000` (PCS DL 1930 to 1995), `2155000:90000` (AWS DL 2110
 to 2200) and `2593000:194000` (B41/n41 2496 to 2690). Replace it with real carriers once the
@@ -127,6 +154,53 @@ per `LIST`, more with `LIST,+,...`.
 
 A loop cycle is: continuous survey (if on), carrier list (if `SWEEP,on`), ISM (if on). Queued
 `SURVEY` and `GAIN` jobs run between steps.
+
+## Transmit
+
+Firmware 0.3+ (`CONFIG_APP_TX`, on by default; build with `-DCONFIG_APP_TX=n` for an image that
+cannot transmit). The board loops one period of a waveform through the TX DAC at 80 MS/s around an
+LO on a whole MHz, gapless, until the time is up, `TX,off`, or a new `TX` replaces it. The loop
+stops measuring meanwhile; a running `DWELL` ends when a `TX` arrives. The front end is back in RX
+when it ends.
+
+**Band lock.** A component at baseband offset +f also leaves an IQ image at -f, and the LO leaks
+through, so every |f| the waveform holds must satisfy `LO +- |f|` inside 2400.5 to 2483.0 MHz
+(the band less a 0.5 MHz guard, `CONFIG_APP_TX_GUARD_KHZ`), and |f| <= 20 MHz
+(`CONFIG_APP_TX_MAX_OFFSET_KHZ`, so the DAC's own images at f +- 80 MHz land in the analog
+filter's stop band). An LO near 2442 allows the full +-20 MHz; at 2405 only +-4.5 MHz. Anything else
+gets `ERR,TX,band`. The check covers the waveform as synthesised, not the analog chain: harmonics
+and the PA's own spurs are not limited by it, so check the output on an analyzer.
+
+**Power.** Steps 0 (weakest, the default) to 17 of the vendor PHY's TX power ladder; relative, not
+dBm. The library does not limit power beyond the weakest step: start cabled into an attenuator or a
+dummy load. Over the air, US Part 15 (15.249) allows a non-spread-spectrum signal only about
+-1 dBm EIRP (50 mV/m at 3 m), so measure the absolute power before radiating.
+
+| Command | Waveform |
+| --- | --- |
+| `TX,tone,<lo_mhz>,<off_khz>,<ms>[,<power>]` | CW at LO + offset (signed; 0 = the LO itself). Offsets fall on a 5 kHz grid (one 16000-sample, 200 us period); the ACK gives the one used |
+| `TX,chirp,<lo_mhz>,<f0_khz>,<f1_khz>,<period_us>,<ms>[,<power>]` | Triangle sweep f0 to f1 and back, one period of 4 to 204 us. f1 moves slightly so a period holds whole cycles (no phase step at the wrap; ACK gives it). The band check adds the sweep's spill, sqrt(2 B / T) + 2 / T, beyond f0 and f1 (-40 dBc or better) |
+| `TX,noise,<lo_mhz>,<bw_khz>,<ms>[,<power>]` | Flat noise-like band of width bw centred on the LO: equal tones every 19.53 kHz at random phases (one 4096-sample, 51.2 us period), no tone at the LO. Peak-to-average 7 to 9 dB |
+| `TX,custom,<lo_mhz>,<n>,<ms>[,<power>]` | The waveform uploaded with `TXW`, first `n` samples (a power of two, 256 to 4096). Refused with `ERR,TX,oob=<dB>` if more than -30 dBc (`CONFIG_APP_TX_OOB_DBC`) of its power lies beyond the allowed offset (from its FFT) |
+| `TX,off` | Stop |
+
+`<ms>` is 1 to 60000 (`CONFIG_APP_TX_MAX_MS`). Tone, chirp and noise peak at 400 of 511
+(`CONFIG_APP_TX_AMP`).
+
+`ACK,TX,<mode>,<lo_mhz>,<detail>,<n>,<ms>,<power>` when it starts, where `<detail>` is the tone
+offset in Hz, the chirp's `f0_hz,f1_hz`, the noise bandwidth in Hz, or the custom waveform's power
+beyond the allowed offset in dBc; `n` is the period in samples. `ACK,TX,off,<elapsed_ms>` when it
+ends (at once if nothing was running). `ERR,TX,<reason>`: `args`, `range` (ms, power, n or period),
+`band`, `oob=<dB>`, `empty` (custom waveform all zero), `noradio`, `tune`, `notsup`, `begin` /
+`start` (the DAC did not start).
+
+**Custom waveforms.** `TXW,<index>,<hex>` writes samples from `index` on, 5 hex digits each: the raw
+DAC word, Q in bits 19:10 and I in bits 9:0, each 10-bit two's complement (+-511). Up to 23 samples
+per line (127-byte limit); the buffer keeps its contents (RAM only) until overwritten. From the
+host, `sss txload <rx_id> <file> [--lo MHZ --ms MS --power P]` uploads one period from a `.npy`
+(complex, or N x 2) or a two-column I Q text/`.csv` file, scales normalised samples to a peak of
+400, checks the band lock as the board does, and with `--lo` starts `TX,custom`. Anything periodic
+fits: one period of 3.2 to 51.2 us, any modulation within the offset the LO allows.
 
 ## Records
 

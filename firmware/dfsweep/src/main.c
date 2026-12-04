@@ -10,7 +10,9 @@
  * their own gain). DWELL suspends the loop and captures one frequency back to
  * back (P records: power envelope and occupied bandwidth per capture).
  * Commands arrive on the protocol's reader thread; the ones that touch the
- * radio (SURVEY, GAIN) are queued to the loop and run between two steps.
+ * radio (SURVEY, GAIN) are queued to the loop and run between two steps. TX
+ * (tx.c, CONFIG_APP_TX) also runs between two steps, or ends a DWELL, and
+ * transmits in the 2.4 GHz ISM band only.
  */
 
 #include <errno.h>
@@ -19,6 +21,7 @@
 #include <string.h>
 
 #include <zephyr/app_version.h>
+#include <zephyr/drivers/usb/udc.h>
 #include <zephyr/kernel.h>
 #include <zephyr/sys/util.h>
 
@@ -27,6 +30,7 @@
 
 #include "dsp.h"
 #include "proto.h"
+#include "tx.h"
 
 #define RATE_SURVEY (IS_ENABLED(CONFIG_APP_SURVEY_40MSPS) ? ESP_SDR_RATE_40MSPS : ESP_SDR_RATE_80MSPS)
 /* 80 MS/s: a strong AP 20-40 MHz from a capture's centre stays in its unused outer bins instead of
@@ -628,6 +632,8 @@ static void dwell_run(uint32_t f_mhz, uint32_t bw_mhz, uint32_t secs)
 		stop = cfg.dwell_stop || cfg.dwell_req;
 		cfg.dwell_stop = false;
 		k_mutex_unlock(&cfg_lock);
+		/* A TX request ends the dwell: the loop serves it next. */
+		stop = stop || tx_pending();
 		now = k_uptime_get();
 		if (stop || now >= t_end) {
 			break;
@@ -754,6 +760,14 @@ static void ack_survey(const struct job *j)
 	rec_end(&r);
 }
 
+/* Transmit if TX asked for it; the radio is then on another frequency. */
+static void tx_service(void)
+{
+	if (tx_poll()) {
+		cur_mhz = 0;
+	}
+}
+
 static void service_jobs(void)
 {
 	struct job j;
@@ -790,6 +804,7 @@ static void service_jobs(void)
 		}
 		}
 	}
+	tx_service();
 }
 
 /* ---------------------------------------------------------------- commands (reader thread) */
@@ -1138,10 +1153,17 @@ static void cmd_dwell(int argc, char **argv)
  * USJ: hand the USB PHY to the USB-Serial-JTAG (as apps/common's "usj"
  * shell command), so esptool can reset and flash without the BOOT button.
  * The next boot of this image takes the port back.
+ *
+ * The device leaves the bus first (soft disconnect) and stays off it for
+ * 200 ms. Without that, a host behind a hub (the Pi) never sees it go: it
+ * keeps talking to the CDC-ACM port, which then stalls every request, and
+ * never enumerates the USB-Serial-JTAG.
  */
 static void usj_handler(struct k_work *work)
 {
 	ARG_UNUSED(work);
+	(void)udc_disable(DEVICE_DT_GET(DT_NODELABEL(zephyr_udc0)));
+	k_msleep(200);
 	REG_SET_BIT(RTC_CNTL_USB_CONF_REG, RTC_CNTL_SW_HW_USB_PHY_SEL);
 	REG_CLR_BIT(RTC_CNTL_USB_CONF_REG, RTC_CNTL_SW_USB_PHY_SEL);
 }
@@ -1213,9 +1235,11 @@ int main(void)
 	proto_register_counter("dsp_us", &c_dsp_us);
 	proto_register_counter("cyc_ms", &c_cyc_ms);
 	proto_register_counter("dwell_cps", &c_dwell_cps);
+	tx_init();
 	proto_init("cell-hi");
 
 	radio_ok = radio_init();
+	tx_set_radio(radio_ok);
 	if (!radio_ok) {
 		/* Records and commands keep working; nothing is measured (cap_err stays 0). */
 		for (;;) {
@@ -1232,6 +1256,7 @@ int main(void)
 
 		service_jobs();
 		dwell_poll();
+		tx_service();
 		k_mutex_lock(&cfg_lock, K_FOREVER);
 		scan = cfg.scan;
 		sweep = cfg.sweep;

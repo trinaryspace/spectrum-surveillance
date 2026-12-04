@@ -287,6 +287,62 @@ def cmd_send(args) -> int:
     return 0
 
 
+def _await_reply(link: SerialLink, cmd: str, timeout: float) -> str | None:
+    """The first ACK or ERR line for `cmd`, or None after `timeout` s."""
+    deadline = time.monotonic() + timeout
+    while time.monotonic() < deadline:
+        for line in link.readlines():
+            parts = line.split(",")
+            if len(parts) > 2 and parts[0] in ("ACK", "ERR") and parts[2] == cmd:
+                return line
+    return None
+
+
+def cmd_txload(args) -> int:
+    from . import txwave
+    try:
+        words = txwave.to_words(txwave.load(args.file), peak=args.peak)
+    except (OSError, ValueError) as e:
+        console.print(f"[red]{args.file}: {e}[/]")
+        return 1
+    n = len(words)
+    if args.lo is not None:
+        oob = txwave.oob_dbc(words, args.lo)
+        console.print(f"{n} samples ({n / txwave.FS * 1e6:.1f} us); power beyond the band lock at "
+                      f"{args.lo} MHz: {oob:.1f} dBc (the board refuses above -30)")
+        if txwave.fmax_hz(args.lo) < 0 or oob > -30:
+            console.print("[red]the board would refuse it: move the LO towards 2442 MHz or narrow the waveform[/]")
+            return 1
+    info = _one_board(args)
+    if info is None:
+        return 1
+    with SerialLink(info.device, info.vid, info.pid) as link:
+        # The board's output stays off until a line arrives on a freshly opened port, so the reply
+        # to that first line is lost: wake it with PING before anything whose reply counts.
+        for _ in range(3):
+            link.send("PING")
+            if _await_reply(link, "PING", 1.0):
+                break
+        else:
+            console.print("[red]the board does not answer PING[/]")
+            return 1
+        for cmd in txwave.txw_lines(words):
+            link.send(*cmd)
+            reply = _await_reply(link, "TXW", 2.0)
+            if reply is None or reply.startswith("ERR"):
+                console.print(f"[red]upload failed at sample {cmd[1]}: {reply or 'no reply'}[/]")
+                return 1
+        console.print(f"uploaded {n} samples")
+        if args.lo is not None:
+            tx = ["TX", "custom", args.lo, n, args.ms] + ([args.power] if args.power is not None else [])
+            link.send(*tx)
+            reply = _await_reply(link, "TX", 5.0)
+            console.print(reply or "[red]no reply to TX[/]", markup=reply is None, highlight=False)
+            if reply is None or reply.startswith("ERR"):
+                return 1
+    return 0
+
+
 def cmd_raw(args) -> int:
     info = _one_board(args)
     if info is None:
@@ -441,6 +497,20 @@ def build_parser() -> argparse.ArgumentParser:
     sp.add_argument("--wait", type=float, default=1.0, help="seconds to print replies")
     sp.add_argument("--all", action="store_true", help="also print T/W/B lines")
     sp.set_defaults(fn=cmd_send)
+
+    sp = sub.add_parser("txload", help="upload a custom transmit waveform to a cell board (TXW), optionally "
+                                       "start it (TX,custom); firmware 0.3+")
+    probing(sp)
+    sp.add_argument("rx_id", help="cell-hi or cell-lo")
+    sp.add_argument("file", help="one period at 80 MS/s, 256-4096 samples (power of two): .npy (complex or N x 2) "
+                                 "or a two-column I Q text/.csv file")
+    sp.add_argument("--port", help="use this serial port instead of discovering")
+    sp.add_argument("--peak", type=float, default=400.0,
+                    help="peak DAC amplitude for normalised (|I|,|Q| <= 1) samples, of 511 (default 400)")
+    sp.add_argument("--lo", type=int, metavar="MHZ", help="check the band lock at this LO, then start TX,custom")
+    sp.add_argument("--ms", type=int, default=1000, help="transmit time with --lo (default 1000 ms)")
+    sp.add_argument("--power", type=int, help="power step with --lo (default the board's weakest, 0)")
+    sp.set_defaults(fn=cmd_txload)
 
     sp = sub.add_parser("replay", help="feed a recording through the pipeline")
     sp.add_argument("file")
