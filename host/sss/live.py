@@ -18,6 +18,10 @@ It runs the same Pipeline as `sss monitor` (emitter table, activity tracker with
              record went down) or answering ERR.
 
 An event stays open while its condition holds and closes HOLD_S after it last held.
+
+Separately it keeps every Wi-Fi record's and BLE advert's RSSI for FAST_KEEP_S, for the fast path
+(`fast(...)` -> GET /fast.json): the page polls it about ten times a second, so signal strength
+follows an antenna as it turns instead of the 5 s windows above.
 """
 from __future__ import annotations
 
@@ -28,7 +32,7 @@ import numpy as np
 
 from .activity import F_LO_MHZ, Activity, wifi_ch_centre_mhz
 from .pipeline import Pipeline
-from .proto import Counters, Err
+from .proto import BleAdv, Counters, Err, WifiTx
 
 NS = 1_000_000_000
 HOLD_S = 3.0
@@ -45,6 +49,10 @@ BT_X, BT_MIN = 2.5, 0.05
 BAND_X, BAND_MIN = 3.0, 0.02
 CH_SPAN_S = 30                   # the channel view sums this long: the hopping board visits each channel briefly
 CH_HIST = 120                    # channel samples kept for "typical" (one per activity window: 10 min at 5 s)
+FAST_KEEP_S = 60                 # per-record RSSI kept for the fast trace
+FAST_LIST_S = 3.0                # fast.json lists what was heard this recently
+FAST_NOW_S = 0.25                # "RSSI now" is the peak over this long (one 50 ms record is noisy)
+FAST_MAX_PTS = 5000              # per address, whichever of this and FAST_KEEP_S is shorter
 CELL_BANDS = [("AWS uplink", 1710, 1780), ("PCS uplink", 1850, 1910), ("n41 / B41", 2496, 2690)]
 
 ROLES = {"wifi": "R1 · Wi-Fi (C5)", "ble": "R2 · BLE / 802.15.4 (C5)",
@@ -145,6 +153,7 @@ class LiveState:
         self.ch_samples: deque = deque(maxlen=CH_HIST)    # (t_ns, Activity.channel_window())
         self.next_ch_ns: int | None = None
         self.lines = 0
+        self.fast_rssi: dict[str, dict[str, deque]] = {"wifi": {}, "ble": {}}   # addr -> (host_ns, rssi)
 
     @property
     def act(self) -> Activity:
@@ -166,6 +175,10 @@ class LiveState:
         if not b.per_sec or b.per_sec[-1][0] != sec:
             b.per_sec.append([sec, 0, Counter()])
         b.per_sec[-1][1] += 1
+        if isinstance(rec, WifiTx):
+            self._hear_fast("wifi", rec.addr2, host_ns, rec.rssi_max)
+        elif isinstance(rec, BleAdv):
+            self._hear_fast("ble", rec.addr, host_ns, rec.rssi)
         if rec is not None:
             b.per_sec[-1][2][rec.type] += 1
             if isinstance(rec, Counters):
@@ -180,6 +193,52 @@ class LiveState:
                 self.events.once(host_ns, "board", rx_id, f"{rx_id} answered ERR",
                                  f"{rec.command}: {rec.reason}", "warning")
         self.tick(host_ns)
+
+    def _hear_fast(self, kind: str, addr: str, host_ns: int, rssi: int) -> None:
+        d = self.fast_rssi[kind].get(addr)
+        if d is None:
+            d = self.fast_rssi[kind][addr] = deque(maxlen=FAST_MAX_PTS)
+        d.append((host_ns, rssi))
+
+    def _prune_fast(self, now_ns: int) -> None:
+        cut = now_ns - FAST_KEEP_S * NS
+        for per in self.fast_rssi.values():
+            for addr in [a for a, d in per.items() if d[-1][0] < cut]:
+                del per[addr]
+            for d in per.values():
+                while d[0][0] < cut:
+                    d.popleft()
+
+    def fast(self, now_ns: int, wall_off_ns: int | None, addr: str | None = None,
+             since_us: int | None = None) -> dict:
+        """The fast path. RSSI now (peak over FAST_NOW_S, else the latest) and age for every Wi-Fi
+        transmitter and BLE device heard in the last FAST_LIST_S; with `addr`, that Wi-Fi transmitter's
+        every record after `since_us` (all FAST_KEEP_S without it), and the cursor for the next call."""
+        def wall_ms(t):
+            return (t + wall_off_ns) / 1e6 if wall_off_ns is not None else t / 1e6
+
+        listed = {}
+        for kind, per in self.fast_rssi.items():
+            out = {}
+            for a, d in per.items():
+                t_last, r_last = d[-1]
+                if now_ns - t_last > FAST_LIST_S * NS:
+                    continue
+                peak = None
+                for t, r in reversed(d):
+                    if now_ns - t > FAST_NOW_S * NS:
+                        break
+                    peak = r if peak is None else max(peak, r)
+                out[a] = [r_last if peak is None else peak, _r((now_ns - t_last) / NS, 2)]
+            listed[kind] = out
+        res = {"now": wall_ms(now_ns), "wifi": listed["wifi"], "ble": listed["ble"], "trace": [], "cursor": since_us}
+        d = self.fast_rssi["wifi"].get(addr) if addr else None
+        if d:
+            pts = list(d) if since_us is None else [(t, r) for t, r in d if t > since_us * 1000]
+            res["trace"] = [[round(wall_ms(t), 1), r] for t, r in pts]
+            if pts:
+                res["cursor"] = pts[-1][0] // 1000
+        return res
 
     def mark(self, host_ns: int, key: str, stamp: str) -> None:
         self.events.once(host_ns, "mark", key, f"Mark {key}", f"pressed at {stamp}")
@@ -209,6 +268,7 @@ class LiveState:
 
     def _evaluate(self, now_ns: int) -> None:
         act, ev = self.act, self.events
+        self._prune_fast(now_ns)
         self._sample_channels(now_ns)
         wifi_rows = act.wifi_rows(now_ns)
 

@@ -2,9 +2,12 @@
 keeps a rolling window of binned data (sss.report.Binner) and the live state with its event log
 (sss.live.LiveState), and serves them.
 
-    GET  /           the dashboard (web/dashboard.html: polls now.json every second, data.json less often)
+    GET  /           the dashboard (web/dashboard.html: polls now.json every second, fast.json about ten
+                     times a second, data.json less often)
     GET  /history    the report page, live (polls data.json every 2 s)
     GET  /now.json   boards, spectrum now vs typical, active transmitters, events (sss.live)
+    GET  /fast.json  RSSI now for every transmitter, and one Wi-Fi transmitter's every record
+                     (?addr=..&since=<cursor from the last answer>)  (sss.live.LiveState.fast)
     GET  /data.json  the binned window (waterfalls, lanes, inventory)
     POST /mark       {"key": "1"} -> a mark in the recording and on the page
 
@@ -19,6 +22,7 @@ import queue
 import threading
 import time
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from urllib.parse import parse_qs
 
 from pathlib import Path
 
@@ -174,6 +178,10 @@ class LiveServer:
             d["sent"] = list(self.binner.sent)
             return d
 
+    def fast_snapshot(self, addr: str | None = None, since_us: int | None = None) -> dict:
+        with self.lock:
+            return self.live.fast(self.clock(), self.binner.wall_off, addr, since_us)
+
     def _handler(self):
         srv = self
 
@@ -190,7 +198,7 @@ class LiveServer:
                 self.wfile.write(body)
 
             def do_GET(self):
-                path = self.path.split("?", 1)[0]
+                path, _, query = self.path.partition("?")
                 if path in ("/", "/index.html", "/dashboard"):
                     body = (WEB_DIR / "dashboard.html").read_bytes()
                     self._send(200, body, "text/html; charset=utf-8")
@@ -202,6 +210,16 @@ class LiveServer:
                     self._send(200, body, "application/json")
                 elif path == "/now.json":
                     body = json.dumps(srv.now_snapshot(), separators=(",", ":"), allow_nan=False).encode("utf-8")
+                    self._send(200, body, "application/json")
+                elif path == "/fast.json":
+                    qs = parse_qs(query)
+                    addr = (qs.get("addr") or [""])[0][:64] or None
+                    try:
+                        since = int(qs["since"][0]) if qs.get("since") else None
+                    except ValueError:
+                        since = None
+                    body = json.dumps(srv.fast_snapshot(addr, since), separators=(",", ":"),
+                                      allow_nan=False).encode("utf-8")
                     self._send(200, body, "application/json")
                 else:
                     self._send(404, b"not found", "text/plain")

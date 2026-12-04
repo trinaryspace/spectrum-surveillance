@@ -59,6 +59,29 @@ def test_live_server_with_fake_boards(tmp_path):
     assert any(m.startswith("board rx_id=wifi") for m in metas)
 
 
+def test_fast_json_streams_every_rssi_record(tmp_path):
+    sources = _open_sources(argparse.Namespace(fake=True))
+    srv = LiveServer(sources, None, host="127.0.0.1", port=0, window_s=60, bin_s=1)
+    srv.start()
+    try:
+        srv.pump(1.5)
+        d = json.loads(_get(srv.url + "fast.json")[1])
+        assert d["wifi"] and d["ble"] and d["trace"] == []
+        addr, (rssi, age) = next(iter(d["wifi"].items()))
+        assert -127 < rssi < 0 and 0 <= age <= 3
+        d = json.loads(_get(srv.url + f"fast.json?addr={addr}")[1])
+        assert d["trace"] and d["cursor"] is not None
+        assert all(a[0] <= b[0] for a, b in zip(d["trace"], d["trace"][1:]))
+        first = d["trace"]
+        srv.pump(0.5)
+        d2 = json.loads(_get(srv.url + f"fast.json?addr={addr}&since={d['cursor']}")[1])
+        assert all(t > first[-1][0] for t, _ in d2["trace"])          # only what's new
+        assert d2["cursor"] >= d["cursor"]
+        assert json.loads(_get(srv.url + "fast.json?addr=nope&since=x")[1])["trace"] == []
+    finally:
+        srv.stop()
+
+
 def test_send_startup_mirrors_monitor_options():
     sources = _open_sources(argparse.Namespace(fake=True))
     warnings = []

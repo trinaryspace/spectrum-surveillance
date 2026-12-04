@@ -352,6 +352,12 @@ Every command has `--help`, for example `sss serve --help`.
   filter the transmitter table below.
 - **Wi-Fi transmitters**: sortable and filterable. The history panel follows the most active
   transmitter until you click a row.
+- **RSSI now** (Wi-Fi and BLE tables) and the **signal strength** chart in the history panel update
+  about ten times a second, from every record the boards send (a Wi-Fi record is the strongest frame
+  in 50 ms), so you can watch a signal rise and fall as you turn an antenna. Park the Wi-Fi board on
+  the transmitter's channel (`--wifi-ch N`) for an unbroken trace: while it hops, the line breaks
+  each time it leaves the channel. Everything else on the page is a 5 s window and refreshes once a
+  second.
 - **Waterfall** and **BLE devices** at the bottom.
 
 `/history` (for example <http://127.0.0.1:8765/history>) is the longer page with full waterfalls and

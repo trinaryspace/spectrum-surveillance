@@ -154,6 +154,10 @@ svg .hit { fill: transparent; }
 .chart { position: relative; width: 100%; }
 .chart svg { display: block; width: 100%; }
 .note { font-size: 12px; color: var(--text-muted); }
+.rssi-now { display: flex; align-items: baseline; gap: 6px; }
+.rssi-now .v { font-size: 26px; font-weight: 650; line-height: 1; }
+.rssi-now .u { font-size: 12px; color: var(--text-muted); }
+.rssi-now.stale .v { color: var(--text-muted); }
 .empty { color: var(--text-muted); padding: 18px 0; text-align: center; font-size: 13px; }
 
 /* events */
@@ -313,7 +317,10 @@ details summary { cursor: pointer; font-size: 12px; color: var(--text-secondary)
         <span><span class="sw s2"></span>Data frames/s</span>
       </div>
       <div class="chart" id="det-chart"></div>
-      <div class="card-head" style="margin:10px 0 0" id="det-rssi-head" hidden><div><h2>Signal strength, dBm</h2></div></div>
+      <div class="card-head" style="margin:10px 0 0" id="det-rssi-head" hidden>
+        <div><h2>Signal strength, dBm</h2><div class="sub">Every record (50 ms peaks), last 60 s, about ten updates a second</div></div>
+        <div class="rssi-now" id="det-now" title="Peak over the last 0.25 s"></div>
+      </div>
       <div class="chart" id="det-rssi"></div>
       <div class="note" id="det-note"></div>
     </section>
@@ -347,6 +354,10 @@ const S = { span: null, ev: 'all', wkind: 'all', wband: 'all', wch: null, wq: ''
             wsort: { key: null, desc: true }, bsort: { key: 'rate', desc: true }, ssort: { key: null, desc: true } };
 const HIST = new Map();    // addr -> [{t, ctl, data, fps, rssi}]
 const HIST_MAX = 300;
+// Fast path (fast.json, ~10/s): RSSI now per transmitter, and every record of the one in the detail panel.
+const FAST = { wifi: {}, ble: {} };   // addr -> [rssi now, age s]
+const TRACE = { addr: null, pts: [], cursor: null };   // pts: [{t, rssi}]
+const FAST_MS = 100, TRACE_S = 60;
 const pad = n => String(n).padStart(2, '0');
 function hhmmss(ms) { if (ms == null) return '–'; const d = new Date(ms); return pad(d.getHours()) + ':' + pad(d.getMinutes()) + ':' + pad(d.getSeconds()); }
 function pct(v) { if (v == null) return '–'; const p = v * 100; return (p < 10 ? p.toFixed(1) : p.toFixed(0)) + '%'; }
@@ -687,6 +698,7 @@ function table(cols, rows, sort, onPick, selKey, redraw) {
       const td = el('td', c.cls || (c.n ? 'n' : ''));
       if (c.node) td.appendChild(c.node(v, r)); else td.textContent = c.f ? c.f(v, r) : v == null ? '–' : v;
       if (c.k === 'label') td.title = v || '';
+      if (c.live) td.dataset.live = r.addr;
       tr.appendChild(td);
     }
     if (onPick) tr.addEventListener('click', () => onPick(r));
@@ -700,7 +712,10 @@ function xnode(v, r) {
   if (r && r.base_ready === false) { const s = el('span', 'muted', 'learning'); s.title = 'Fewer than 30 s of history for this transmitter yet'; return s; }
   return el('span', 'xchip' + (v != null && v >= 5 ? ' hot' : ''), v == null ? '–' : '×' + num(v));
 }
+const dbm = v => v == null ? '–' : v + ' dBm';
 function renderTables() {
+  for (const w of N.wifi) { const f = FAST.wifi[w.addr]; w.rssi_now = f ? f[0] : null; }
+  for (const b of N.ble) { const f = FAST.ble[b.addr]; if (f) b.rssi = f[0]; }
   const q = S.wq.toLowerCase();
   const wrows = N.wifi.filter(w => (S.wkind === 'all' || (S.wkind === 'ap') === w.is_ap) && (!q || (w.label + ' ' + w.addr).toLowerCase().includes(q))
     && (S.wband === 'all' || (S.wband === '5') === (w.ch > 14)) && (S.wch == null || w.ch === S.wch));
@@ -713,7 +728,8 @@ function renderTables() {
     { k: 'kbps', t: 'kB/s', n: true, f: v => num(v), tip: 'Bytes of decodable data frames only' },
     { k: 'ctl', t: 'Control/s', n: true, f: v => num(v), tip: 'Block-acks, RTS, PS-Poll: shows traffic too fast for the C5 to decode' },
     { k: 'x', t: '× usual', n: true, node: xnode, tip: 'Against this transmitter’s own median over the last 10 min' },
-    { k: 'rssi', t: 'RSSI', n: true, f: v => v == null ? '–' : v + ' dBm' }, { k: 'phy', t: 'PHY' },
+    { k: 'rssi_now', t: 'RSSI now', n: true, live: true, f: dbm, tip: 'Peak over the last 0.25 s, about ten updates a second' },
+    { k: 'rssi', t: 'Best 5 s', n: true, f: dbm }, { k: 'phy', t: 'PHY' },
   ], wrows, S.wsort, r => { S.sel = S.sel === r.addr ? null : r.addr; renderTables(); renderDetail(); }, 'addr'));
   wbox.scrollTop = st;
   const bq = S.bq.toLowerCase();
@@ -721,7 +737,8 @@ function renderTables() {
   const bbox = document.getElementById('ble-table'), bst = bbox.scrollTop;
   bbox.replaceChildren(table([
     { k: 'label', t: 'Device', cls: 'name' }, { k: 'addr', t: 'Address', cls: 'addr' }, { k: 'rate', t: 'Adverts/s', n: true, f: v => num(v) },
-    { k: 'rssi', t: 'RSSI now', n: true, f: v => v + ' dBm' }, { k: 'rssi_max', t: 'Best', n: true, f: v => v + ' dBm' },
+    { k: 'rssi', t: 'RSSI now', n: true, live: true, f: dbm, tip: 'Peak over the last 0.25 s, about ten updates a second' },
+    { k: 'rssi_max', t: 'Best', n: true, f: dbm },
     { k: 'random', t: 'Random addr', f: v => v ? 'yes' : '' }, { k: 'age_s', t: 'Last heard', n: true, f: v => v < 1.5 ? 'now' : dur(v) + ' ago' },
   ], brows, S.bsort, null));
   bbox.scrollTop = bst;
@@ -792,8 +809,27 @@ function renderDetail() {
     (w ? ' · ch ' + w.ch + ' · ' + (w.is_ap ? 'access point' : 'client') + (w.phy ? ' · ' + w.phy : '') : ' · not heard in the last 5 s');
   const who = (w ? w.label : addr);
   lineChart(ch, h, [{ k: 'ctl', name: 'Control/s', cls: 's1' }, { k: 'data', name: 'Data/s', cls: 's2' }], { label: 'Control and data frames per second', unit: 'frames/s', who, direct: true });
-  lineChart(rs, h, [{ k: 'rssi', name: 'RSSI', cls: 's1' }], { label: 'RSSI over time', unit: 'dBm', who, fit: true, h: 120, direct: false });
-  document.getElementById('det-note').textContent = 'Since this page opened, one point per second (5 s windows). Last: ' + num(last.fps) + ' frames/s, ' + num(last.ctl) + ' control/s, ' + (last.rssi ?? '–') + ' dBm.' + (S.sel ? ' Click the row again to go back to following the most active.' : '');
+  renderRssi();
+  document.getElementById('det-note').textContent = 'Frame rates: since this page opened, one point per second (5 s windows). Last: ' + num(last.fps) + ' frames/s, ' + num(last.ctl) + ' control/s.' + (S.sel ? ' Click the row again to go back to following the most active.' : '');
+}
+function detailAddr() { return S.sel || S.auto; }
+function renderRssi() {
+  const rs = document.getElementById('det-rssi'), now = document.getElementById('det-now'), addr = detailAddr();
+  if (!addr || document.getElementById('det-rssi-head').hidden) return;
+  const w = N && N.wifi.find(x => x.addr === addr), who = w ? w.label : addr, f = FAST.wifi[addr];
+  now.className = 'rssi-now' + (!f || f[1] > 1 ? ' stale' : '');
+  now.replaceChildren(el('span', 'v num', f ? f[0] : '–'), el('span', 'u', f ? (f[1] > 1 ? 'dBm · ' + num(f[1]) + ' s ago' : 'dBm now') : 'not heard'));
+  const pts = TRACE.addr === addr ? TRACE.pts : [];
+  if (pts.length) {
+    // A gap of over a second breaks the line (the hopping board was elsewhere, or the transmitter quiet).
+    const g = []; for (let i = 0; i < pts.length; i++) { if (i && pts[i].t - pts[i - 1].t > 1000) g.push({ t: pts[i].t - 1, rssi: null }); g.push(pts[i]); }
+    lineChart(rs, g, [{ k: 'rssi', name: 'RSSI', cls: 's1' }], { label: 'RSSI over time', unit: 'dBm', who, fit: true, h: 140, direct: false });
+  } else rs.replaceChildren(el('div', 'empty', 'No records from this transmitter in the last ' + TRACE_S + ' s.'));
+}
+function renderFast() {
+  for (const [box, kind] of [['wifi-table', 'wifi'], ['ble-table', 'ble']])
+    for (const td of document.querySelectorAll('#' + box + ' td[data-live]')) { const f = FAST[kind][td.dataset.live]; td.textContent = dbm(f ? f[0] : null); }
+  renderRssi();
 }
 
 // ---------------------------------------------------------------- waterfall (data.json)
@@ -875,6 +911,29 @@ async function poll() {
   } catch (e) { setConn('critical', 'No connection to sss serve'); }
   setTimeout(poll, 1000);
 }
+async function pollFast() {
+  const t0 = performance.now();
+  try {
+    const addr = detailAddr();
+    if (addr !== TRACE.addr) { TRACE.addr = addr; TRACE.pts = []; TRACE.cursor = null; }
+    let q = '';
+    if (addr) q = '?addr=' + encodeURIComponent(addr) + (TRACE.cursor != null ? '&since=' + TRACE.cursor : '');
+    const r = await fetch('fast.json' + q, { cache: 'no-store' });
+    if (r.ok) {
+      const d = await r.json();
+      FAST.wifi = d.wifi; FAST.ble = d.ble;
+      if (addr && addr === TRACE.addr) {
+        for (const [t, rssi] of d.trace) TRACE.pts.push({ t, rssi });
+        if (d.cursor != null) TRACE.cursor = d.cursor;
+        const cut = (d.now || Date.now()) - TRACE_S * 1000; let k = 0;
+        while (k < TRACE.pts.length && TRACE.pts[k].t < cut) k++;
+        if (k) TRACE.pts.splice(0, k);
+      }
+      if (!S.paused && N) renderFast();
+    }
+  } catch (e) { /* the now.json poll reports the connection */ }
+  setTimeout(pollFast, Math.max(0, FAST_MS - (performance.now() - t0)));
+}
 async function pollHistory() {
   try {
     const r = await fetch('data.json', { cache: 'no-store' });
@@ -920,7 +979,7 @@ document.addEventListener('keydown', ev => {
   mark(ev.key);
 });
 { const h = location.hash.slice(1); if (h === 'dark' || h === 'light') { document.documentElement.dataset.theme = h; for (const x of document.querySelectorAll('#seg-theme button')) x.setAttribute('aria-pressed', String(x.dataset.v === h)); } }
-poll(); pollHistory();
+poll(); pollHistory(); pollFast();
 </script>
 </body>
 </html>
